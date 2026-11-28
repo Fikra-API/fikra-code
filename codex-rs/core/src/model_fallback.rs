@@ -69,7 +69,8 @@ mod tests {
 
     #[test]
     fn rate_limit_prefers_a_free_model() {
-        let picked = fallback_for_error(&rate_limited(), "qwen3.8-max", &candidates())
+        let list = candidates();
+        let picked = fallback_for_error(&rate_limited(), "qwen3.8-max", &list)
             .expect("a fallback");
         assert_eq!(picked.slug, "qwen3.8-27b-free");
     }
