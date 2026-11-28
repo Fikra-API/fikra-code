@@ -28,6 +28,9 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_TERM_COLOR: always
       RUST_MIN_STACK: "8388608"
+      # Empty on dependabot and fork PRs, which do not receive repository
+      # secrets. The smoke test gates on this so it cannot hard-fail there.
+      FIKRA_API_KEY: ${{ secrets.FIKRA_API_KEY }}
     steps:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
@@ -72,9 +75,12 @@ jobs:
         run: pip install --quiet pyte
 
       - name: Smoke test
-        env:
-          FIKRA_API_KEY: ${{ secrets.FIKRA_API_KEY }}
+        if: env.FIKRA_API_KEY != ''
         run: scripts/fikra/smoke.sh codex-rs/target/debug/fikra
+
+      - name: Note skipped smoke test
+        if: env.FIKRA_API_KEY == ''
+        run: echo "::notice::Smoke test skipped: FIKRA_API_KEY is not available on dependabot or fork PRs."
 
       - name: Upload binary
         uses: actions/upload-artifact@v4
