@@ -80,7 +80,8 @@ jobs:
 
       - name: Note skipped smoke test
         if: env.FIKRA_API_KEY == ''
-        run: echo "::notice::Smoke test skipped: FIKRA_API_KEY is not available on dependabot or fork PRs."
+        run: |
+          echo "Smoke test skipped: FIKRA_API_KEY is not available on dependabot or fork PRs."
 
       - name: Upload binary
         uses: actions/upload-artifact@v4
