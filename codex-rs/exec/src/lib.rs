@@ -327,6 +327,7 @@ pub async fn run_main(cli: Cli, arg0_paths: Arg0DispatchPaths) -> anyhow::Result
     let SharedCliOptions {
         images,
         model: model_cli_arg,
+        zdr,
         oss,
         oss_provider,
         config_profile_v2,
@@ -338,6 +339,13 @@ pub async fn run_main(cli: Cli, arg0_paths: Arg0DispatchPaths) -> anyhow::Result
         mut add_dir,
         worktree,
     } = shared;
+
+    // `--zdr` is the flag form of FIKRA_ZDR. The Fikra provider reads the header
+    // value from this variable, so set it once before anything builds a request.
+    if zdr {
+        // SAFETY: single-threaded initialization, before any worker starts.
+        unsafe { std::env::set_var("FIKRA_ZDR", "true") };
+    }
 
     if worktree {
         if ignore_user_config {
