@@ -3,20 +3,18 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::OnceLock;
 
 use codex_extension_api::FunctionCallError;
 use codex_extension_api::ToolCall;
 use codex_extension_api::ToolExecutor;
-use codex_extension_api::ToolExposure;
 use codex_extension_api::ToolName;
 use codex_extension_api::ToolOutput;
-use codex_extension_api::ToolPayload;
 use codex_extension_api::ToolSpec;
 use codex_extension_api::parse_tool_input_schema;
 use codex_tools::ResponsesApiNamespace;
 use codex_tools::ResponsesApiNamespaceTool;
 use codex_tools::ResponsesApiTool;
+use codex_tools::ToolExposure;
 use codex_tools::default_namespace_description;
 use serde_json::Value;
 
@@ -29,20 +27,19 @@ use crate::schema::read_page_schema;
 use crate::schema::screenshot_schema;
 
 pub(crate) const NAMESPACE: &str = "browser";
-const NAVIGATE: &str = "navigate";
-const READ_PAGE: &str = "read_page";
-const SCREENSHOT: &str = "screenshot";
+pub(crate) const NAVIGATE: &str = "navigate";
+pub(crate) const READ_PAGE: &str = "read_page";
+pub(crate) const SCREENSHOT: &str = "screenshot";
 
-/// One browser per thread: launched on first use, torn down when the tool
-/// value is dropped (thread end).
+/// One browser per thread: launched on first use, torn down when this drops.
 pub(crate) struct BrowserSession {
-    browser: Chromium,
-    page: Page,
-    screenshot_dir: PathBuf,
+    pub(crate) browser: Chromium,
+    pub(crate) page: Page,
+    pub(crate) screenshot_dir: PathBuf,
 }
 
 impl BrowserSession {
-    pub(crate) async fn open(profile_dir: PathBuf, screenshot_dir: PathBuf) -> Result<Self, BrowserError> {
+    async fn open(profile_dir: PathBuf, screenshot_dir: PathBuf) -> Result<Self, BrowserError> {
         let browser = Chromium::launch(profile_dir).await?;
         let page = Page::attach(&browser.http_endpoint()).await?;
         std::fs::create_dir_all(&screenshot_dir).map_err(|err| {
@@ -56,10 +53,10 @@ impl BrowserSession {
     }
 }
 
-/// Held by every tool executor; shared so one Chromium serves all three.
+/// Shared lazily-opened session; one Chromium serves all three tools.
 pub(crate) type SharedSession = Arc<Mutex<Option<BrowserSession>>>;
 
-/// Paths the session will use; resolved once from the config.
+/// Where a thread's browser state lives.
 #[derive(Clone)]
 pub(crate) struct SessionPaths {
     pub(crate) profile_dir: PathBuf,
@@ -67,8 +64,8 @@ pub(crate) struct SessionPaths {
 }
 
 impl SessionPaths {
-    pub(crate) fn new(home: PathBuf, thread_id: &str) -> Self {
-        let base = home.join("browser").join(thread_id);
+    pub(crate) fn new(home: impl Into<PathBuf>, thread_id: &str) -> Self {
+        let base = home.into().join("browser").join(thread_id);
         Self {
             profile_dir: base.join("profile"),
             screenshot_dir: base.join("screenshots"),
@@ -76,28 +73,29 @@ impl SessionPaths {
     }
 }
 
-async fn with_session<T, F, Fut>(shared: &SharedSession, paths: &SessionPaths, f: F) -> Result<T, BrowserError>
-where
-    F: FnOnce(&mut BrowserSession) -> Fut,
-    Fut: std::future::Future<Output = Result<T, BrowserError>>,
-{
-    let session = {
+/// Runs `f` against the session, opening it on first use.
+///
+/// The session is taken out of the slot while borrowed so a long CDP call does
+/// not hold the mutex; it is put back afterwards, even on failure, so the
+/// browser stays warm.
+async fn with_session<T>(
+    shared: &SharedSession,
+    paths: &SessionPaths,
+    f: impl AsyncFnOnce(&mut BrowserSession) -> Result<T, BrowserError>,
+) -> Result<T, BrowserError> {
+    let existing = {
         let mut guard = shared
             .lock()
             .map_err(|_| BrowserError::protocol("browser session lock poisoned"))?;
-        if guard.is_none() {
-            let opened = crate::tool::BrowserSession::open(
-                paths.profile_dir.clone(),
-                paths.screenshot_dir.clone(),
-            )
-            .await?;
-            *guard = Some(opened);
-        }
-        guard.take().expect("session just ensured")
+        guard.take()
     };
-    let mut session = session;
+    let mut session = match existing {
+        Some(session) => session,
+        None => {
+            BrowserSession::open(paths.profile_dir.clone(), paths.screenshot_dir.clone()).await?
+        }
+    };
     let result = f(&mut session).await;
-    // Put it back even on failure so the browser stays warm for the next call.
     if let Ok(mut guard) = shared.lock() {
         *guard = Some(session);
     }
@@ -157,10 +155,6 @@ impl<'call> ToolExecutor<ToolCall<'call>> for BrowserTool {
         ToolExposure::Direct
     }
 
-    fn supports_parallel_tool_calls(&self) -> bool {
-        false
-    }
-
     fn handle<'a>(&'a self, call: ToolCall<'call>) -> codex_extension_api::ToolExecutorFuture<'a>
     where
         'call: 'a,
@@ -176,7 +170,7 @@ impl BrowserTool {
                 let args: NavigateArgs = serde_json::from_str(call.function_arguments()?)
                     .map_err(|err| BrowserError::page(format!("bad arguments: {err}")))?;
                 let url = args.url;
-                with_session(&self.shared, &self.paths, move |session| async move {
+                with_session(&self.shared, &self.paths, async |session| {
                     session.page.navigate(&url).await?;
                     let content = session.page.read_page().await?;
                     Ok(format!(
@@ -189,7 +183,7 @@ impl BrowserTool {
                 .await
             }
             READ_PAGE => {
-                with_session(&self.shared, &self.paths, |session| async move {
+                with_session(&self.shared, &self.paths, async |session| {
                     let content = session.page.read_page().await?;
                     Ok(format!(
                         "url: {}\ntitle: {}\n\n{}",
@@ -201,14 +195,13 @@ impl BrowserTool {
                 .await
             }
             SCREENSHOT => {
-                let dir = self.paths.screenshot_dir.clone();
-                with_session(&self.shared, &self.paths, move |session| async move {
+                with_session(&self.shared, &self.paths, async |session| {
                     let data = session.page.screenshot().await?;
                     let stamp = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .map(|d| d.as_millis())
                         .unwrap_or(0);
-                    let path = dir.join(format!("shot-{stamp}.png"));
+                    let path = session.screenshot_dir.join(format!("shot-{stamp}.png"));
                     let bytes = base64_decode(&data)
                         .map_err(|err| BrowserError::page(format!("bad screenshot data: {err}")))?;
                     std::fs::write(&path, bytes).map_err(|err| {

@@ -34,16 +34,14 @@ impl ToolContributor for BrowserExtension {
         if !config.features.enabled(Feature::BrowserUse) {
             return Vec::new();
         }
-        let Some(fikra_home) = fikra_home() else {
-            return Vec::new();
-        };
+        let fikra_home = config.codex_home.clone();
         let thread_id = thread_store.level_id().to_string();
-        let paths = SessionPaths::new(fikra_home, &thread_id);
+        let paths = SessionPaths::new(fikra_home.to_path_buf(), &thread_id);
         let shared: SharedSession = Arc::new(Mutex::new(None));
 
         let mut tools: Vec<Arc<dyn for<'call> ToolExecutor<codex_extension_api::ToolCall<'call>>>> =
             Vec::new();
-        for op in ["navigate", "read_page", "screenshot"] {
+        for op in [crate::tool::NAVIGATE, crate::tool::READ_PAGE, crate::tool::SCREENSHOT] {
             tools.push(Arc::new(BrowserTool {
                 op,
                 shared: Arc::clone(&shared),
@@ -54,16 +52,9 @@ impl ToolContributor for BrowserExtension {
     }
 }
 
-fn fikra_home() -> Option<std::path::PathBuf> {
-    if let Some(explicit) = std::env::var_os("FIKRA_HOME") {
-        return Some(std::path::PathBuf::from(explicit));
-    }
-    std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".fikra"))
-}
-
 /// Which tools the extension exposes; kept for tests and future gating.
 pub(crate) fn tool_names() -> Vec<ToolName> {
-    ["navigate", "read_page", "screenshot"]
+    [crate::tool::NAVIGATE, crate::tool::READ_PAGE, crate::tool::SCREENSHOT]
         .into_iter()
         .map(|op| ToolName::namespaced(crate::tool::NAMESPACE, op))
         .collect()
