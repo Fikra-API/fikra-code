@@ -5,7 +5,11 @@ use crate::tool::SessionPaths;
 
 #[test]
 fn session_paths_live_under_codex_home() {
-    let paths = SessionPaths::new("/home/example/.fikra".into(), "thread-123");
+    let paths = SessionPaths::new(
+        "/home/example/.fikra",
+        "thread-123",
+        crate::policy::BrowserUsePolicy::default(),
+    );
     assert_eq!(
         paths.profile_dir,
         std::path::PathBuf::from("/home/example/.fikra/browser/thread-123/profile")
@@ -14,6 +18,7 @@ fn session_paths_live_under_codex_home() {
         paths.screenshot_dir,
         std::path::PathBuf::from("/home/example/.fikra/browser/thread-123/screenshots")
     );
+    assert!(!paths.keep_history, "history is opt-in");
 }
 
 #[tokio::test]

@@ -36,7 +36,11 @@ impl ToolContributor for BrowserExtension {
         }
         let fikra_home = config.codex_home.clone();
         let thread_id = thread_store.level_id().to_string();
-        let paths = SessionPaths::new(fikra_home.to_path_buf(), &thread_id);
+        let policy = crate::policy::BrowserUsePolicy::from_merged_config(
+            &config.config_layer_stack.effective_config(),
+        )
+        .unwrap_or_default();
+        let paths = SessionPaths::new(fikra_home.to_path_buf(), &thread_id, policy);
         let shared: SharedSession = Arc::new(Mutex::new(None));
 
         let mut tools: Vec<Arc<dyn for<'call> ToolExecutor<codex_extension_api::ToolCall<'call>>>> =

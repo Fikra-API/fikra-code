@@ -50,8 +50,13 @@ pub(crate) struct BrowserSession {
 }
 
 impl BrowserSession {
-    async fn open(profile_dir: PathBuf, screenshot_dir: PathBuf) -> Result<Self, BrowserError> {
-        let browser = Chromium::launch(profile_dir).await?;
+    async fn open(
+        profile_dir: PathBuf,
+        screenshot_dir: PathBuf,
+        keep_history: bool,
+    ) -> Result<Self, BrowserError> {
+        let mut browser = Chromium::launch(profile_dir).await?;
+        browser.set_keep_profile(keep_history);
         let page = Page::attach(&browser.http_endpoint()).await?;
         std::fs::create_dir_all(&screenshot_dir).map_err(|err| {
             BrowserError::launch(format!("could not create screenshot dir: {err}"))
@@ -67,19 +72,27 @@ impl BrowserSession {
 /// Shared lazily-opened session; one Chromium serves all three tools.
 pub(crate) type SharedSession = Arc<Mutex<Option<BrowserSession>>>;
 
-/// Where a thread's browser state lives.
+/// Where a thread's browser state lives, plus the rules that govern it.
 #[derive(Clone)]
 pub(crate) struct SessionPaths {
     pub(crate) profile_dir: PathBuf,
     pub(crate) screenshot_dir: PathBuf,
+    pub(crate) keep_history: bool,
+    pub(crate) policy: crate::policy::BrowserUsePolicy,
 }
 
 impl SessionPaths {
-    pub(crate) fn new(home: impl Into<PathBuf>, thread_id: &str) -> Self {
+    pub(crate) fn new(
+        home: impl Into<PathBuf>,
+        thread_id: &str,
+        policy: crate::policy::BrowserUsePolicy,
+    ) -> Self {
         let base = home.into().join("browser").join(thread_id);
         Self {
             profile_dir: base.join("profile"),
             screenshot_dir: base.join("screenshots"),
+            keep_history: policy.keep_history(),
+            policy,
         }
     }
 }
@@ -103,7 +116,12 @@ async fn with_session<T>(
     let mut session = match existing {
         Some(session) => session,
         None => {
-            BrowserSession::open(paths.profile_dir.clone(), paths.screenshot_dir.clone()).await?
+            BrowserSession::open(
+                paths.profile_dir.clone(),
+                paths.screenshot_dir.clone(),
+                paths.keep_history,
+            )
+            .await?
         }
     };
     let result = f(&mut session).await;
@@ -201,6 +219,10 @@ impl BrowserTool {
                 let args: NavigateArgs = serde_json::from_str(call.function_arguments()?)
                     .map_err(|err| BrowserError::page(format!("bad arguments: {err}")))?;
                 let url = args.url;
+                self.paths
+                    .policy
+                    .check_navigation(&url)
+                    .map_err(BrowserError::page)?;
                 with_session(&self.shared, &self.paths, async |session| {
                     session.page.navigate(&url).await?;
                     let content = session.page.read_page().await?;
