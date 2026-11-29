@@ -244,14 +244,14 @@ impl BrowserTool {
             }
             CLICK => {
                 let args: ClickArgs = parse_args(call.function_arguments()?)?;
-                self.action(|session| async move {
+                self.action(|session: &mut BrowserSession| async move {
                     session.page.click(&args.selector).await
                 })
                 .await
             }
             TYPE => {
                 let args: TypeArgs = parse_args(call.function_arguments()?)?;
-                self.action(|session| async move {
+                self.action(|session: &mut BrowserSession| async move {
                     session
                         .page
                         .type_text(&args.selector, &args.text, args.submit)
@@ -263,11 +263,11 @@ impl BrowserTool {
                 let args: ScrollArgs = parse_args(call.function_arguments()?)?;
                 let dy = args.dy.unwrap_or_else(|| 600);
                 let dx = args.dx.unwrap_or(0);
-                self.action(|session| async move { session.page.scroll(dx, dy).await })
+                self.action(|session: &mut BrowserSession| async move { session.page.scroll(dx, dy).await })
                     .await
             }
             BACK => {
-                self.action(|session| async move { session.page.back().await })
+                self.action(|session: &mut BrowserSession| async move { session.page.back().await })
                     .await
             }
             other => Err(BrowserError::protocol(format!("unknown tool {other}"))),
