@@ -34,9 +34,7 @@ impl ToolContributor for BrowserExtension {
         if !config.features.enabled(Feature::BrowserUse) {
             return Vec::new();
         }
-        let Some(fikra_home) = fikra_home() else {
-            return Vec::new();
-        };
+        let fikra_home = config.codex_home.clone();
         let thread_id = thread_store.level_id().to_string();
         let paths = SessionPaths::new(fikra_home, &thread_id);
         let shared: SharedSession = Arc::new(Mutex::new(None));
@@ -52,13 +50,6 @@ impl ToolContributor for BrowserExtension {
         }
         tools
     }
-}
-
-fn fikra_home() -> Option<std::path::PathBuf> {
-    if let Some(explicit) = std::env::var_os("FIKRA_HOME") {
-        return Some(std::path::PathBuf::from(explicit));
-    }
-    std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".fikra"))
 }
 
 /// Which tools the extension exposes; kept for tests and future gating.

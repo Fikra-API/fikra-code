@@ -13,3 +13,6 @@ mod schema;
 mod tool;
 
 pub use registry::install;
+
+#[cfg(test)]
+mod tests;
