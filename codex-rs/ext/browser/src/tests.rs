@@ -54,6 +54,10 @@ fn tool_list_is_stable() {
             ("browser".to_string(), "navigate".to_string()),
             ("browser".to_string(), "read_page".to_string()),
             ("browser".to_string(), "screenshot".to_string()),
+            ("browser".to_string(), "click".to_string()),
+            ("browser".to_string(), "type".to_string()),
+            ("browser".to_string(), "scroll".to_string()),
+            ("browser".to_string(), "back".to_string()),
         ]
     );
 }

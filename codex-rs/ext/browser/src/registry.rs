@@ -41,7 +41,15 @@ impl ToolContributor for BrowserExtension {
 
         let mut tools: Vec<Arc<dyn for<'call> ToolExecutor<codex_extension_api::ToolCall<'call>>>> =
             Vec::new();
-        for op in [crate::tool::NAVIGATE, crate::tool::READ_PAGE, crate::tool::SCREENSHOT] {
+        for op in [
+            crate::tool::NAVIGATE,
+            crate::tool::READ_PAGE,
+            crate::tool::SCREENSHOT,
+            crate::tool::CLICK,
+            crate::tool::TYPE,
+            crate::tool::SCROLL,
+            crate::tool::BACK,
+        ] {
             tools.push(Arc::new(BrowserTool {
                 op,
                 shared: Arc::clone(&shared),
@@ -54,8 +62,16 @@ impl ToolContributor for BrowserExtension {
 
 /// Which tools the extension exposes; kept for tests and future gating.
 pub(crate) fn tool_names() -> Vec<ToolName> {
-    [crate::tool::NAVIGATE, crate::tool::READ_PAGE, crate::tool::SCREENSHOT]
-        .into_iter()
+    [
+        crate::tool::NAVIGATE,
+        crate::tool::READ_PAGE,
+        crate::tool::SCREENSHOT,
+        crate::tool::CLICK,
+        crate::tool::TYPE,
+        crate::tool::SCROLL,
+        crate::tool::BACK,
+    ]
+    .into_iter()
         .map(|op| ToolName::namespaced(crate::tool::NAMESPACE, op))
         .collect()
 }

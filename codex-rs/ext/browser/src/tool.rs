@@ -22,14 +22,25 @@ use crate::cdp::Page;
 use crate::chromium::Chromium;
 use crate::error::BrowserError;
 use crate::output::BrowserTextOutput;
+use crate::schema::back_schema;
+use crate::schema::click_schema;
 use crate::schema::navigate_schema;
 use crate::schema::read_page_schema;
 use crate::schema::screenshot_schema;
+use crate::schema::scroll_schema;
+use crate::schema::type_schema;
 
 pub(crate) const NAMESPACE: &str = "browser";
 pub(crate) const NAVIGATE: &str = "navigate";
 pub(crate) const READ_PAGE: &str = "read_page";
 pub(crate) const SCREENSHOT: &str = "screenshot";
+pub(crate) const CLICK: &str = "click";
+pub(crate) const TYPE: &str = "type";
+pub(crate) const SCROLL: &str = "scroll";
+pub(crate) const BACK: &str = "back";
+
+/// How long any single interaction may take before we report a timeout.
+const ACTION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// One browser per thread: launched on first use, torn down when this drops.
 pub(crate) struct BrowserSession {
@@ -147,6 +158,26 @@ impl<'call> ToolExecutor<ToolCall<'call>> for BrowserTool {
                 "Capture the current viewport as a PNG and return its path.",
                 screenshot_schema(),
             ),
+            CLICK => spec_for(
+                CLICK,
+                "Click the first element matching a CSS selector.",
+                click_schema(),
+            ),
+            TYPE => spec_for(
+                TYPE,
+                "Enter text into an input or textarea, optionally submitting its form.",
+                type_schema(),
+            ),
+            SCROLL => spec_for(
+                SCROLL,
+                "Scroll the page by a pixel delta.",
+                scroll_schema(),
+            ),
+            BACK => spec_for(
+                BACK,
+                "Go back one entry in the page history.",
+                back_schema(),
+            ),
             other => panic!("unknown browser tool {other}"),
         }
     }
@@ -211,6 +242,34 @@ impl BrowserTool {
                 })
                 .await
             }
+            CLICK => {
+                let args: ClickArgs = parse_args(call.function_arguments()?)?;
+                self.action(|session| async move {
+                    session.page.click(&args.selector).await
+                })
+                .await
+            }
+            TYPE => {
+                let args: TypeArgs = parse_args(call.function_arguments()?)?;
+                self.action(|session| async move {
+                    session
+                        .page
+                        .type_text(&args.selector, &args.text, args.submit)
+                        .await
+                })
+                .await
+            }
+            SCROLL => {
+                let args: ScrollArgs = parse_args(call.function_arguments()?)?;
+                let dy = args.dy.unwrap_or_else(|| 600);
+                let dx = args.dx.unwrap_or(0);
+                self.action(|session| async move { session.page.scroll(dx, dy).await })
+                    .await
+            }
+            BACK => {
+                self.action(|session| async move { session.page.back().await })
+                    .await
+            }
             other => Err(BrowserError::protocol(format!("unknown tool {other}"))),
         };
 
@@ -219,6 +278,88 @@ impl BrowserTool {
             Err(error) => Box::new(BrowserTextOutput::error(error.to_string())) as Box<dyn ToolOutput>,
         })
     }
+}
+
+impl BrowserTool {
+    /// Runs one interaction under a timeout, then reports where the page ended
+    /// up. A timeout returns a screenshot instead of hanging the turn.
+    async fn action<F>(&self, run: F) -> Result<String, BrowserError>
+    where
+        F: AsyncFnOnce(&mut BrowserSession) -> Result<(), BrowserError>,
+    {
+        let outcome = tokio::time::timeout(
+            ACTION_TIMEOUT,
+            with_session(&self.shared, &self.paths, async |session| {
+                run(session).await?;
+                let content = session.page.read_page().await?;
+                Ok(content)
+            }),
+        )
+        .await;
+
+        match outcome {
+            Ok(Ok(content)) => Ok(format!(
+                "url: {}\ntitle: {}\n\n{}",
+                content.url,
+                content.title,
+                truncate(&content.text, 2000)
+            )),
+            Ok(Err(error)) => Err(error),
+            Err(_) => {
+                let shot = with_session(&self.shared, &self.paths, async |session| {
+                    let data = session.page.screenshot().await?;
+                    let stamp = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0);
+                    let path = session.screenshot_dir.join(format!("timeout-{stamp}.png"));
+                    let bytes = base64_decode(&data)
+                        .map_err(|err| BrowserError::page(format!("bad screenshot data: {err}")))?;
+                    std::fs::write(&path, bytes).map_err(|err| {
+                        BrowserError::page(format!("could not write screenshot: {err}"))
+                    })?;
+                    Ok(path)
+                })
+                .await;
+                match shot {
+                    Ok(path) => Err(BrowserError::page(format!(
+                        "timeout: the action did not finish within {}s. Screenshot saved to {}",
+                        ACTION_TIMEOUT.as_secs(),
+                        path.display()
+                    ))),
+                    Err(_) => Err(BrowserError::page(format!(
+                        "timeout: the action did not finish within {}s",
+                        ACTION_TIMEOUT.as_secs()
+                    ))),
+                }
+            }
+        }
+    }
+}
+
+fn parse_args<T: serde::de::DeserializeOwned>(raw: &str) -> Result<T, BrowserError> {
+    serde_json::from_str(raw).map_err(|err| BrowserError::page(format!("bad arguments: {err}")))
+}
+
+#[derive(serde::Deserialize)]
+struct ClickArgs {
+    selector: String,
+}
+
+#[derive(serde::Deserialize)]
+struct TypeArgs {
+    selector: String,
+    text: String,
+    #[serde(default)]
+    submit: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct ScrollArgs {
+    #[serde(default)]
+    dx: Option<i64>,
+    #[serde(default)]
+    dy: Option<i64>,
 }
 
 #[derive(serde::Deserialize)]
