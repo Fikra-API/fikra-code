@@ -32,3 +32,58 @@ pub(crate) fn screenshot_schema() -> Value {
         "additionalProperties": false
     })
 }
+
+pub(crate) fn click_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "selector": {
+                "type": "string",
+                "description": "CSS selector for the element to click, for example `button[type=submit]`."
+            }
+        },
+        "required": ["selector"],
+        "additionalProperties": false
+    })
+}
+
+pub(crate) fn type_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "selector": {
+                "type": "string",
+                "description": "CSS selector for the input or textarea."
+            },
+            "text": {
+                "type": "string",
+                "description": "Text to enter. Replaces the current value."
+            },
+            "submit": {
+                "type": "boolean",
+                "description": "Submit the surrounding form after typing. Defaults to false."
+            }
+        },
+        "required": ["selector", "text"],
+        "additionalProperties": false
+    })
+}
+
+pub(crate) fn scroll_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "dx": { "type": "integer", "description": "Horizontal pixels. Defaults to 0." },
+            "dy": { "type": "integer", "description": "Vertical pixels. Positive scrolls down. Defaults to one viewport." }
+        },
+        "additionalProperties": false
+    })
+}
+
+pub(crate) fn back_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+    })
+}

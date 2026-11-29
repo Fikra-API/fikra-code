@@ -89,23 +89,7 @@ impl Page {
         self.call("Page.enable", json!({})).await?;
         self.call("Page.navigate", json!({ "url": parsed.as_str() }))
             .await?;
-        // Poll until the document reports complete; no event loop needed.
-        for _ in 0..100 {
-            let state = self.call("Runtime.evaluate", json!({
-                "expression": "document.readyState",
-                "returnByValue": true,
-            })).await?;
-            let ready = state
-                .get("result")
-                .and_then(|result| result.get("value"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            if ready == "complete" {
-                return Ok(());
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-        Err(BrowserError::page("page did not finish loading"))
+        self.wait_for_ready().await
     }
 
     /// Returns the page title and readable text.
@@ -133,6 +117,129 @@ impl Page {
             .ok_or_else(|| BrowserError::page("page read returned no value"))?;
         serde_json::from_str(raw)
             .map_err(|err| BrowserError::page(format!("page read was not JSON: {err}")))
+    }
+
+    /// Evaluates an expression and returns its JSON value.
+    pub(crate) async fn eval(&mut self, expression: &str) -> Result<Value, BrowserError> {
+        let result = self
+            .call(
+                "Runtime.evaluate",
+                json!({ "expression": expression, "returnByValue": true, "awaitPromise": true }),
+            )
+            .await?;
+        if let Some(exception) = result.get("exceptionDetails") {
+            let message = exception
+                .get("exception")
+                .and_then(|value| value.get("description"))
+                .and_then(Value::as_str)
+                .or_else(|| exception.get("text").and_then(Value::as_str))
+                .unwrap_or("script threw");
+            return Err(BrowserError::page(message.to_string()));
+        }
+        Ok(result
+            .get("result")
+            .and_then(|value| value.get("value"))
+            .cloned()
+            .unwrap_or(Value::Null))
+    }
+
+    /// Clicks the first element matching the selector.
+    pub(crate) async fn click(&mut self, selector: &str) -> Result<(), BrowserError> {
+        let selector = serde_json::to_string(selector)
+            .map_err(|err| BrowserError::page(format!("bad selector: {err}")))?;
+        let script = format!(
+            r#"(() => {{
+                const el = document.querySelector({selector});
+                if (!el) return "missing";
+                el.scrollIntoView({{ block: "center", inline: "center" }});
+                el.click();
+                return "ok";
+            }})()"#
+        );
+        match self.eval(&script).await?.as_str() {
+            Some("ok") => Ok(()),
+            Some("missing") => Err(BrowserError::page(format!(
+                "no element matches selector {selector}"
+            ))),
+            other => Err(BrowserError::page(format!(
+                "click returned an unexpected result: {other:?}"
+            ))),
+        }
+    }
+
+    /// Focuses the element and sets its value through the input event path.
+    pub(crate) async fn type_text(
+        &mut self,
+        selector: &str,
+        text: &str,
+        submit: bool,
+    ) -> Result<(), BrowserError> {
+        let selector = serde_json::to_string(selector)
+            .map_err(|err| BrowserError::page(format!("bad selector: {err}")))?;
+        let text = serde_json::to_string(text)
+            .map_err(|err| BrowserError::page(format!("bad text: {err}")))?;
+        let submit = submit.to_string();
+        let script = format!(
+            r#"(() => {{
+                const el = document.querySelector({selector});
+                if (!el) return "missing";
+                el.focus();
+                const proto = el instanceof HTMLTextAreaElement
+                    ? HTMLTextAreaElement.prototype
+                    : HTMLInputElement.prototype;
+                const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+                if (setter) {{ setter.call(el, {text}); }} else {{ el.value = {text}; }}
+                el.dispatchEvent(new Event("input", {{ bubbles: true }}));
+                el.dispatchEvent(new Event("change", {{ bubbles: true }}));
+                if ({submit} && typeof el.form?.requestSubmit === "function") {{
+                    el.form.requestSubmit();
+                }}
+                return "ok";
+            }})()"#
+        );
+        match self.eval(&script).await?.as_str() {
+            Some("ok") => Ok(()),
+            Some("missing") => Err(BrowserError::page(format!(
+                "no element matches selector {selector}"
+            ))),
+            other => Err(BrowserError::page(format!(
+                "type returned an unexpected result: {other:?}"
+            ))),
+        }
+    }
+
+    /// Scrolls the window by a pixel delta.
+    pub(crate) async fn scroll(&mut self, dx: i64, dy: i64) -> Result<(), BrowserError> {
+        let script = format!(
+            "(() => {{ window.scrollBy({dx}, {dy}); return \"ok\"; }})()"
+        );
+        self.eval(&script).await?;
+        Ok(())
+    }
+
+    /// Goes back in session history.
+    pub(crate) async fn back(&mut self) -> Result<(), BrowserError> {
+        self.eval("(() => { history.back(); return \"ok\"; })()").await?;
+        // Give the navigation a moment to start, then settle as navigate does.
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        self.wait_for_ready().await
+    }
+
+    /// Polls until the document reports complete, or fails after ~5s.
+    async fn wait_for_ready(&mut self) -> Result<(), BrowserError> {
+        for _ in 0..100 {
+            let ready = self
+                .eval("document.readyState")
+                .await
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_string))
+                .unwrap_or_default();
+            if ready == "complete" {
+                return Ok(());
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        Err(BrowserError::page("page did not finish loading"))
     }
 
     /// Captures the viewport as base64-encoded PNG.
