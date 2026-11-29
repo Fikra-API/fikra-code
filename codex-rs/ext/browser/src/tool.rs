@@ -244,32 +244,26 @@ impl BrowserTool {
             }
             CLICK => {
                 let args: ClickArgs = parse_args(call.function_arguments()?)?;
-                self.action(|session: &mut BrowserSession| async move {
-                    session.page.click(&args.selector).await
-                })
-                .await
+                self.action(Action::Click(args.selector)).await
             }
             TYPE => {
                 let args: TypeArgs = parse_args(call.function_arguments()?)?;
-                self.action(|session: &mut BrowserSession| async move {
-                    session
-                        .page
-                        .type_text(&args.selector, &args.text, args.submit)
-                        .await
+                self.action(Action::Type {
+                    selector: args.selector,
+                    text: args.text,
+                    submit: args.submit,
                 })
                 .await
             }
             SCROLL => {
                 let args: ScrollArgs = parse_args(call.function_arguments()?)?;
-                let dy = args.dy.unwrap_or_else(|| 600);
-                let dx = args.dx.unwrap_or(0);
-                self.action(|session: &mut BrowserSession| async move { session.page.scroll(dx, dy).await })
-                    .await
+                self.action(Action::Scroll {
+                    dx: args.dx.unwrap_or(0),
+                    dy: args.dy.unwrap_or(600),
+                })
+                .await
             }
-            BACK => {
-                self.action(|session: &mut BrowserSession| async move { session.page.back().await })
-                    .await
-            }
+            BACK => self.action(Action::Back).await,
             other => Err(BrowserError::protocol(format!("unknown tool {other}"))),
         };
 
@@ -280,19 +274,23 @@ impl BrowserTool {
     }
 }
 
+/// One interaction to run against the session.
+enum Action {
+    Click(String),
+    Type { selector: String, text: String, submit: bool },
+    Scroll { dx: i64, dy: i64 },
+    Back,
+}
+
 impl BrowserTool {
     /// Runs one interaction under a timeout, then reports where the page ended
     /// up. A timeout returns a screenshot instead of hanging the turn.
-    async fn action<F>(&self, run: F) -> Result<String, BrowserError>
-    where
-        F: AsyncFnOnce(&mut BrowserSession) -> Result<(), BrowserError>,
-    {
+    async fn action(&self, action: Action) -> Result<String, BrowserError> {
         let outcome = tokio::time::timeout(
             ACTION_TIMEOUT,
             with_session(&self.shared, &self.paths, async |session| {
-                run(session).await?;
-                let content = session.page.read_page().await?;
-                Ok(content)
+                perform(action, session).await?;
+                session.page.read_page().await
             }),
         )
         .await;
@@ -334,6 +332,19 @@ impl BrowserTool {
                 }
             }
         }
+    }
+}
+
+async fn perform(action: Action, session: &mut BrowserSession) -> Result<(), BrowserError> {
+    match action {
+        Action::Click(selector) => session.page.click(&selector).await,
+        Action::Type {
+            selector,
+            text,
+            submit,
+        } => session.page.type_text(&selector, &text, submit).await,
+        Action::Scroll { dx, dy } => session.page.scroll(dx, dy).await,
+        Action::Back => session.page.back().await,
     }
 }
 
