@@ -218,7 +218,7 @@ pub async fn refresh_now(
 ) -> Option<FikraCatalog> {
     let body = fetch(factory).await.or_else(|| read_any_cache(codex_home))?;
     write_cache(codex_home, &body);
-    Self::from_body(&body)
+    FikraCatalog::from_body(&body)
 }
 
 /// The cached body while it is still inside the TTL.
