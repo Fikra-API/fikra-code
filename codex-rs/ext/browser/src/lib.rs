@@ -16,4 +16,6 @@ mod tool;
 pub use registry::install;
 
 #[cfg(test)]
+mod e2e_tests;
+#[cfg(test)]
 mod tests;
