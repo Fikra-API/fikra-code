@@ -161,12 +161,24 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - name: Install Chromium
+      - name: Install Google Chrome
+        # Ubuntu's `chromium-browser` is only a snap wrapper, and snaps do not
+        # run reliably inside this job. Install the signed .deb instead.
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends chromium-browser || \
-            sudo snap install chromium
-          command -v chromium || command -v chromium-browser || command -v snap
+          sudo apt-get install -y --no-install-recommends wget gnupg ca-certificates
+          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub \
+            | sudo gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" \
+            | sudo tee /etc/apt/sources.list.d/google-chrome.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends google-chrome-stable
+          google-chrome --version
+
+      - name: Check the browser can start
+        # Fail here with a clear message rather than 30s later inside a test.
+        run: |
+          google-chrome --headless=new --no-sandbox --disable-gpu --version
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1

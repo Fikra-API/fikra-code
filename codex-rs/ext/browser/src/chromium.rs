@@ -49,12 +49,15 @@ impl Chromium {
             .arg("--no-first-run")
             .arg("--no-default-browser-check")
             .arg("--disable-extensions")
+            // Containers and CI runners have no usable user namespaces; without
+            // this Chromium dies before opening the DevTools port.
+            .arg("--no-sandbox")
             .arg("--remote-debugging-port=0")
             .arg(format!("--user-data-dir={}", profile_dir.display()))
             .arg("about:blank")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|err| {
                 BrowserError::launch(format!(
@@ -71,13 +74,19 @@ impl Chromium {
             }
             if Instant::now() >= deadline {
                 let _ = child.kill();
-                return Err(BrowserError::launch(
-                    "Chromium did not open a DevTools port within 30s".to_string(),
-                ));
+                let detail = drain_stderr(&mut child);
+                return Err(BrowserError::launch(format!(
+                    "Chromium did not open a DevTools port within {}s{}. \
+                     If this is a container, check that the binary can run at all: \
+                     `chromium --headless=new --version`.",
+                    STARTUP_TIMEOUT.as_secs(),
+                    detail
+                )));
             }
             if let Ok(Some(status)) = child.try_wait() {
+                let detail = drain_stderr(&mut child);
                 return Err(BrowserError::launch(format!(
-                    "Chromium exited during startup: {status}"
+                    "Chromium exited during startup with {status}{detail}"
                 )));
             }
             tokio::time::sleep(STARTUP_POLL).await;
@@ -165,6 +174,27 @@ fn is_executable(path: &Path) -> bool {
     std::fs::metadata(path)
         .map(|meta| meta.is_file())
         .unwrap_or(false)
+}
+
+/// Reads whatever the browser wrote to stderr, for a one-line diagnosis.
+fn drain_stderr(child: &mut Child) -> String {
+    use std::io::Read;
+    let Some(mut stderr) = child.stderr.take() else {
+        return String::new();
+    };
+    let mut buf = String::new();
+    let _ = stderr.read_to_string(&mut buf);
+    let text = buf.trim();
+    if text.is_empty() {
+        return String::new();
+    }
+    // First meaningful line only: the rest is usually noise.
+    let first = text
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("")
+        .trim();
+    format!(": {first}")
 }
 
 fn read_port(port_file: &Path) -> Option<u16> {
