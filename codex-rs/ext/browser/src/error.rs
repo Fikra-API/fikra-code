@@ -31,6 +31,8 @@ impl BrowserError {
     }
 }
 
+impl std::error::Error for BrowserError {}
+
 impl std::fmt::Display for BrowserError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.message())
