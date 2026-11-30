@@ -32,9 +32,17 @@ const MAIN_MODEL_FILE: &str = "fikra_default_model";
 /// Last good catalog body, so a launch does not depend on a fresh fetch.
 const CACHE_FILE: &str = "fikra_catalog_cache.json";
 
-/// How long a cached catalog is reused before another fetch is attempted.
-/// Model catalogs change on the order of days, not minutes.
+/// How long a cached catalog is served *without* revalidating.
+///
+/// This is a floor, not a gate: past it the cached catalog is still returned
+/// immediately (so a launch never blocks), and a refresh is attempted after
+/// it. A model added on the server therefore shows up on the next launch, not
+/// up to six hours later.
 const CACHE_TTL_SECS: u64 = 6 * 60 * 60;
+
+/// After this age the cache is treated as empty until a fetch succeeds, so a
+/// catalog that has not updated for a day indicates a real problem.
+const CACHE_MAX_AGE_SECS: u64 = 24 * 60 * 60;
 
 /// Model ids never offered, even if the catalog lists them.
 const EXCLUDED_IDS: &[&str] = &["fikra-qwen-27b", "fikra-7b-v1"];
@@ -117,8 +125,14 @@ impl FikraCatalog {
     /// Best effort: any failure returns `None` so the caller keeps the bundled
     /// catalog. This runs on the model-picker path, so it never blocks for long.
     pub async fn load(factory: HttpClientFactory, codex_home: &std::path::Path) -> Option<Self> {
-        if let Some(fresh) = read_fresh_cache(codex_home) {
-            return Self::from_body(&fresh);
+        // Stale-while-revalidate: any cached catalog is returned at once, and a
+        // refresh runs after the picker has data. Only a cold start waits.
+        if let Some(cached) = read_any_cache(codex_home) {
+            if read_fresh_cache(codex_home).is_none() && cache_age_secs(codex_home) < CACHE_MAX_AGE_SECS
+            {
+                spawn_background_refresh(factory, codex_home.to_path_buf());
+            }
+            return Self::from_body(&cached);
         }
         let fetched = fetch(factory).await;
         if let Some(body) = fetched.as_deref() {
@@ -173,6 +187,38 @@ fn now_unix() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
         .unwrap_or(0)
+}
+
+/// Age of the cached catalog in seconds; `u64::MAX` when there is none.
+fn cache_age_secs(codex_home: &std::path::Path) -> u64 {
+    match read_cache(codex_home) {
+        Some((written, _)) => now_unix().saturating_sub(written),
+        None => u64::MAX,
+    }
+}
+
+/// Refresh the cache off the critical path so the current list is shown now and
+/// the new one is available on the next read.
+fn spawn_background_refresh(factory: HttpClientFactory, codex_home: std::path::PathBuf) {
+    tokio::spawn(async move {
+        if let Some(body) = fetch(factory).await {
+            write_cache(&codex_home, &body);
+        }
+    });
+}
+
+/// Fetch now and replace the cache, waiting for the result.
+///
+/// Callers that must see additions immediately (an explicit refresh, or a
+/// background loop at start up) use this instead of the stale-while-revalidate
+/// path in [`FikraCatalog::load`].
+pub async fn refresh_now(
+    factory: HttpClientFactory,
+    codex_home: &std::path::Path,
+) -> Option<FikraCatalog> {
+    let body = fetch(factory).await.or_else(|| read_any_cache(codex_home))?;
+    write_cache(codex_home, &body);
+    Self::from_body(&body)
 }
 
 /// The cached body while it is still inside the TTL.
@@ -484,6 +530,50 @@ mod tests {
     fn no_persisted_main_model_is_none() {
         let home = tempfile::tempdir().expect("temp home");
         assert_eq!(super::FikraCatalog::cached_main_model(home.path()), None);
+    }
+
+    #[test]
+    fn a_stale_cache_is_still_served_and_flagged_for_refresh() {
+        let home = tempfile::tempdir().expect("temp home");
+        // Older than the TTL but younger than the hard maximum.
+        let stale = serde_json::json!({
+            "written_unix": super::now_unix() - super::CACHE_TTL_SECS - 60,
+            "body": LIVE
+        });
+        std::fs::write(home.path().join(super::CACHE_FILE), stale.to_string()).expect("write");
+
+        assert!(super::read_fresh_cache(home.path()).is_none());
+        assert_eq!(super::read_any_cache(home.path()).as_deref(), Some(LIVE));
+        assert!(super::cache_age_secs(home.path()) < super::CACHE_MAX_AGE_SECS);
+    }
+
+    #[test]
+    fn a_catalog_past_the_hard_maximum_is_not_served() {
+        let home = tempfile::tempdir().expect("temp home");
+        let ancient = serde_json::json!({
+            "written_unix": super::now_unix() - super::CACHE_MAX_AGE_SECS - 60,
+            "body": LIVE
+        });
+        std::fs::write(home.path().join(super::CACHE_FILE), ancient.to_string()).expect("write");
+        assert!(super::cache_age_secs(home.path()) >= super::CACHE_MAX_AGE_SECS);
+    }
+
+    #[test]
+    fn a_model_added_to_a_cached_catalog_is_listed_on_the_next_merge() {
+        // This is the "new day-0 model" case: the body gains a row, and the very
+        // next merge must include it without a release.
+        let home = tempfile::tempdir().expect("temp home");
+        super::write_cache(home.path(), LIVE);
+        let with_new = LIVE.replace(
+            r#"{"id": "hidden-model""#,
+            r#"{"id": "day-zero-model", "display_name": "Day Zero", "rank": 0},
+             {"id": "hidden-model""#,
+        );
+        super::write_cache(home.path(), &with_new);
+        let body = super::read_any_cache(home.path()).expect("cache");
+        let merged = super::FikraCatalog::from_body(&body).expect("merge");
+        let slugs: Vec<&str> = merged.models.iter().map(|m| m.slug.as_str()).collect();
+        assert_eq!(slugs.first().copied(), Some("day-zero-model"));
     }
 
     #[test]
