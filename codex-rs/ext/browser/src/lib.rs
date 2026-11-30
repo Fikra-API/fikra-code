@@ -8,6 +8,7 @@ mod cdp;
 mod chromium;
 mod error;
 mod output;
+mod policy;
 mod registry;
 mod schema;
 mod tool;

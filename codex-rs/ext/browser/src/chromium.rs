@@ -100,6 +100,11 @@ impl Chromium {
     pub(crate) fn keep_profile(&mut self) {
         self.keep_profile = true;
     }
+
+    /// Applies the config's history setting before the profile is created.
+    pub(crate) fn set_keep_profile(&mut self, keep: bool) {
+        self.keep_profile = keep;
+    }
 }
 
 impl Drop for Chromium {
