@@ -126,7 +126,7 @@ fn find_executable() -> Result<PathBuf, BrowserError> {
 
 /// Picks the browser binary. Split out from `find_executable` so the rules can
 /// be tested without touching the process environment or the real PATH.
-fn resolve_executable(
+pub(crate) fn resolve_executable(
     override_path: Option<&str>,
     lookup: impl Fn(&str) -> Option<PathBuf>,
 ) -> Result<PathBuf, BrowserError> {
