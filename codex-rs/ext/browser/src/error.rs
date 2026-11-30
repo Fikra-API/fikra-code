@@ -2,7 +2,7 @@ use codex_extension_api::FunctionCallError;
 
 /// One browser failure, phrased for the model rather than the user.
 #[derive(Debug)]
-pub(crate) enum BrowserError {
+pub enum BrowserError {
     /// Chromium could not be found or started.
     Launch(String),
     /// The DevTools endpoint did not answer, or answered wrongly.
@@ -12,19 +12,19 @@ pub(crate) enum BrowserError {
 }
 
 impl BrowserError {
-    pub(crate) fn launch(message: impl Into<String>) -> Self {
+    pub fn launch(message: impl Into<String>) -> Self {
         Self::Launch(message.into())
     }
 
-    pub(crate) fn protocol(message: impl Into<String>) -> Self {
+    pub fn protocol(message: impl Into<String>) -> Self {
         Self::Protocol(message.into())
     }
 
-    pub(crate) fn page(message: impl Into<String>) -> Self {
+    pub fn page(message: impl Into<String>) -> Self {
         Self::Page(message.into())
     }
 
-    pub(crate) fn message(&self) -> &str {
+    pub fn message(&self) -> &str {
         match self {
             Self::Launch(message) | Self::Protocol(message) | Self::Page(message) => message,
         }

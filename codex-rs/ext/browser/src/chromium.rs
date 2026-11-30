@@ -124,8 +124,24 @@ fn find_executable() -> Result<PathBuf, BrowserError> {
     )
 }
 
+/// Whether a usable browser exists, or one could be installed on demand.
+///
+/// The extension uses this to stay out of the tool list on a machine that
+/// could only ever answer "no browser found". A managed download counts,
+/// because `fikra browser install` makes it usable.
+pub(crate) fn is_available() -> bool {
+    find_executable().is_ok() || crate::install::download_target().is_some()
+}
+
+/// Finds a browser on `PATH` only, ignoring the override and the managed copy.
+pub(crate) fn find_on_path() -> Option<PathBuf> {
+    crate::install::BROWSER_CANDIDATES
+        .iter()
+        .find_map(|name| which(name))
+}
+
 /// The managed download, when a Fikra home can be located.
-fn managed_executable() -> Option<PathBuf> {
+pub(crate) fn managed_executable() -> Option<PathBuf> {
     fikra_home().map(|home| crate::install::managed_path(&home))
 }
 
