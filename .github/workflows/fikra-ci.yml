@@ -144,6 +144,50 @@ jobs:
           cargo test --target ${{ matrix.target }} -p codex-core --lib --no-run
           cargo test --target ${{ matrix.target }} -p codex-tui --lib --no-run
 
+  browser-e2e:
+    # The browser tests need a real Chromium, which the standard runner image
+    # does not ship. Build the extension and run its end-to-end tests here so
+    # "compiles" is not mistaken for "works".
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_TERM_COLOR: always
+      FIKRA_BROWSER_E2E: "1"
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+
+      - uses: actions/checkout@v4
+
+      - name: Install Google Chrome
+        # Ubuntu's `chromium-browser` is only a snap wrapper, and snaps do not
+        # run reliably inside this job. Install the signed .deb instead.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wget gnupg ca-certificates
+          wget -q -O /tmp/google-chrome-signing.pub https://dl.google.com/linux/linux_signing_key.pub
+          sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/google-chrome.gpg \
+            /tmp/google-chrome-signing.pub
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" \
+            | sudo tee /etc/apt/sources.list.d/google-chrome.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends google-chrome-stable
+          google-chrome --version
+
+      - name: Check the browser can start
+        # Fail here with a clear message rather than 30s later inside a test.
+        run: |
+          google-chrome --headless=new --no-sandbox --disable-gpu --version
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
+
+      - name: Run browser end-to-end tests
+        working-directory: codex-rs
+        run: cargo test -p codex-browser-extension -- --nocapture
+
   release-workflow-lint:
     # A release workflow only runs on a tag, so a mistake there is found at the
     # worst moment. Parse it on every change and fail on syntax errors.
