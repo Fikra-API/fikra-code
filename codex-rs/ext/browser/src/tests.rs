@@ -1,6 +1,5 @@
 //! Unit tests that do not need a running browser.
 
-use crate::chromium::Chromium;
 use crate::tool::SessionPaths;
 
 #[test]
@@ -21,23 +20,33 @@ fn session_paths_live_under_codex_home() {
     assert!(!paths.keep_history, "history is opt-in");
 }
 
-#[tokio::test]
-async fn missing_browser_names_the_fix() {
-    // Point FIKRA_CHROME at a file that does not exist.
-    unsafe {
-        std::env::set_var("FIKRA_CHROME", "/nonexistent/definitely-not-chrome");
-    }
-    let temp = tempfile::tempdir().expect("tempdir");
-    let result = Chromium::launch(temp.path().to_path_buf()).await;
-    unsafe {
-        std::env::remove_var("FIKRA_CHROME");
-    }
-    let error = result.expect_err("launch must fail");
+#[test]
+fn a_bad_override_names_the_variable_and_never_launches() {
+    let error = crate::chromium::resolve_executable(
+        Some("/nonexistent/definitely-not-chrome"),
+        |_| panic!("the override must win before any PATH lookup"),
+    )
+    .expect_err("a missing override path must fail");
     let message = error.message().to_string();
-    assert!(
-        message.contains("FIKRA_CHROME"),
-        "error should name the override to check: {message}"
-    );
+    assert!(message.contains("FIKRA_CHROME"), "{message}");
+    assert!(message.contains("/nonexistent/definitely-not-chrome"), "{message}");
+}
+
+#[test]
+fn the_first_candidate_on_the_path_wins() {
+    let found = crate::chromium::resolve_executable(None, |name| {
+        (name == "google-chrome").then(|| std::path::PathBuf::from("/usr/bin/google-chrome"))
+    })
+    .expect("a candidate was found");
+    assert_eq!(found, std::path::PathBuf::from("/usr/bin/google-chrome"));
+}
+
+#[test]
+fn no_browser_names_the_fix() {
+    let error = crate::chromium::resolve_executable(None, |_| None)
+        .expect_err("nothing on the path");
+    let message = error.message().to_string();
+    assert!(message.contains("FIKRA_CHROME"), "{message}");
 }
 
 /// The config gate must not panic or launch anything.

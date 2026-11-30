@@ -118,8 +118,20 @@ impl Drop for Chromium {
 }
 
 fn find_executable() -> Result<PathBuf, BrowserError> {
-    if let Ok(explicit) = std::env::var("FIKRA_CHROME") {
-        let path = PathBuf::from(&explicit);
+    resolve_executable(
+        std::env::var("FIKRA_CHROME").ok().as_deref(),
+        |name| which(name),
+    )
+}
+
+/// Picks the browser binary. Split out from `find_executable` so the rules can
+/// be tested without touching the process environment or the real PATH.
+fn resolve_executable(
+    override_path: Option<&str>,
+    lookup: impl Fn(&str) -> Option<PathBuf>,
+) -> Result<PathBuf, BrowserError> {
+    if let Some(explicit) = override_path {
+        let path = PathBuf::from(explicit);
         if path.is_file() {
             return Ok(path);
         }
@@ -128,7 +140,7 @@ fn find_executable() -> Result<PathBuf, BrowserError> {
         )));
     }
     for candidate in BROWSER_CANDIDATES {
-        if let Some(found) = which(candidate) {
+        if let Some(found) = lookup(candidate) {
             return Ok(found);
         }
     }
