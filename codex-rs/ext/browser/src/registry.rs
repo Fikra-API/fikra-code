@@ -34,6 +34,16 @@ impl ToolContributor for BrowserExtension {
         if !config.features.enabled(Feature::BrowserUse) {
             return Vec::new();
         }
+        // Default-on must not advertise tools that cannot work. A machine with
+        // no Chromium gets no browser tools and one log line explaining why,
+        // rather than seven tools that only ever fail.
+        if !crate::chromium::is_available() {
+            tracing::warn!(
+                "browser_use is enabled but no Chromium/Chrome binary was found; \
+                 install one or set FIKRA_CHROME. Browser tools are hidden this session."
+            );
+            return Vec::new();
+        }
         let fikra_home = config.codex_home.clone();
         let thread_id = thread_store.level_id().to_string();
         let policy = crate::policy::BrowserUsePolicy::from_merged_config(

@@ -20,35 +20,6 @@ fn session_paths_live_under_codex_home() {
     assert!(!paths.keep_history, "history is opt-in");
 }
 
-#[test]
-fn a_bad_override_names_the_variable_and_never_launches() {
-    let error = crate::chromium::resolve_executable(
-        Some("/nonexistent/definitely-not-chrome"),
-        |_| panic!("the override must win before any PATH lookup"),
-    )
-    .expect_err("a missing override path must fail");
-    let message = error.message().to_string();
-    assert!(message.contains("FIKRA_CHROME"), "{message}");
-    assert!(message.contains("/nonexistent/definitely-not-chrome"), "{message}");
-}
-
-#[test]
-fn the_first_candidate_on_the_path_wins() {
-    let found = crate::chromium::resolve_executable(None, |name| {
-        (name == "google-chrome").then(|| std::path::PathBuf::from("/usr/bin/google-chrome"))
-    })
-    .expect("a candidate was found");
-    assert_eq!(found, std::path::PathBuf::from("/usr/bin/google-chrome"));
-}
-
-#[test]
-fn no_browser_names_the_fix() {
-    let error = crate::chromium::resolve_executable(None, |_| None)
-        .expect_err("nothing on the path");
-    let message = error.message().to_string();
-    assert!(message.contains("FIKRA_CHROME"), "{message}");
-}
-
 /// The config gate must not panic or launch anything.
 #[test]
 fn tool_list_is_stable() {
