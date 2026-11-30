@@ -173,7 +173,7 @@ impl<'call> ToolExecutor<ToolCall<'call>> for BrowserTool {
             ),
             SCREENSHOT => spec_for(
                 SCREENSHOT,
-                "Capture the current viewport as a PNG and return its path.",
+                "Capture the current viewport. The image is returned to you; it is also saved to disk.",
                 screenshot_schema(),
             ),
             CLICK => spec_for(
@@ -248,21 +248,23 @@ impl BrowserTool {
                 .await
             }
             SCREENSHOT => {
-                with_session(&self.shared, &self.paths, async |session| {
+                // Screenshots go back as an image content item, so a vision
+                // model sees the page; the path is kept for humans and /undo.
+                let shot = with_session(&self.shared, &self.paths, async |session| {
                     let data = session.page.screenshot().await?;
-                    let stamp = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_millis())
-                        .unwrap_or(0);
-                    let path = session.screenshot_dir.join(format!("shot-{stamp}.png"));
-                    let bytes = base64_decode(&data)
-                        .map_err(|err| BrowserError::page(format!("bad screenshot data: {err}")))?;
-                    std::fs::write(&path, bytes).map_err(|err| {
-                        BrowserError::page(format!("could not write screenshot: {err}"))
-                    })?;
-                    Ok(format!("screenshot saved to {}", path.display()))
+                    let path = write_screenshot(session, "shot", &data)?;
+                    Ok((path, data))
                 })
-                .await
+                .await;
+                return match shot {
+                    Ok((path, data)) => Ok(Box::new(BrowserTextOutput::screenshot(
+                        format!("screenshot saved to {}", path.display()),
+                        &data,
+                    )) as Box<dyn ToolOutput>),
+                    Err(error) => Ok(
+                        Box::new(BrowserTextOutput::error(error.to_string())) as Box<dyn ToolOutput>
+                    ),
+                };
             }
             CLICK => {
                 let args: ClickArgs = parse_args(call.function_arguments()?)?;
@@ -328,17 +330,7 @@ impl BrowserTool {
             Err(_) => {
                 let shot = with_session(&self.shared, &self.paths, async |session| {
                     let data = session.page.screenshot().await?;
-                    let stamp = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_millis())
-                        .unwrap_or(0);
-                    let path = session.screenshot_dir.join(format!("timeout-{stamp}.png"));
-                    let bytes = base64_decode(&data)
-                        .map_err(|err| BrowserError::page(format!("bad screenshot data: {err}")))?;
-                    std::fs::write(&path, bytes).map_err(|err| {
-                        BrowserError::page(format!("could not write screenshot: {err}"))
-                    })?;
-                    Ok(path)
+                    write_screenshot(session, "timeout", &data)
                 })
                 .await;
                 match shot {
@@ -409,6 +401,26 @@ fn truncate(text: &str, limit: usize) -> String {
         cut -= 1;
     }
     format!("{}\n… (truncated)", &text[..cut])
+}
+
+/// Writes a screenshot into the session dir and returns its path.
+fn write_screenshot(
+    session: &BrowserSession,
+    prefix: &str,
+    png_base64: &str,
+) -> Result<PathBuf, BrowserError> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let path = session
+        .screenshot_dir
+        .join(format!("{prefix}-{stamp}.png"));
+    let bytes = base64_decode(png_base64)
+        .map_err(|err| BrowserError::page(format!("bad screenshot data: {err}")))?;
+    std::fs::write(&path, bytes)
+        .map_err(|err| BrowserError::page(format!("could not write screenshot: {err}")))?;
+    Ok(path)
 }
 
 fn base64_decode(data: &str) -> Result<Vec<u8>, String> {
