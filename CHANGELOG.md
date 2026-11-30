@@ -2,6 +2,18 @@
 
 Downloads and checksums: https://github.com/Fikra-API/fikra-code/releases
 
+## 0.3.9
+
+Fixed
+- A model added to the Fikra catalog waited up to six hours to appear, because the six-hour cache was a hard gate: the cached list was returned and no fetch was attempted. The cached catalog is now served immediately and refreshed off the critical path once it is past the TTL, so a new model shows on the next launch. A 24-hour ceiling stops an unrefreshable catalog from being served indefinitely.
+
+New
+- `fikra browser` tools (navigate, read_page, screenshot, click, type, scroll, back) are now available behind `browser_use`. The agent drives its own headless Chromium with a throwaway profile; origin rules come from `[browser_use]`. Off by default in this release: the tools add prompt weight to every turn and need a browser binary.
+
+Build
+- CI builds the browser crate's test profile and runs its end-to-end tests against Google Chrome, so "compiles" is no longer mistaken for "works". It found four real bugs before release.
+- CI installs Chrome from its signed apt repository; Ubuntu's `chromium-browser` is a snap wrapper and does not run in the job.
+
 ## 0.3.8
 
 New
