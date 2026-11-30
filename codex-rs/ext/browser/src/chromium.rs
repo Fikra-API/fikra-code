@@ -33,6 +33,8 @@ impl Chromium {
             .map_err(|err| BrowserError::launch(format!("could not create profile dir: {err}")))?;
 
         let executable = find_executable()?;
+        let runtime_dir = profile_dir.join("runtime");
+        std::fs::create_dir_all(&runtime_dir).ok();
         let mut child = Command::new(&executable)
             .arg("--headless=new")
             .arg("--disable-gpu")
@@ -45,6 +47,14 @@ impl Chromium {
             .arg("--remote-debugging-port=0")
             .arg(format!("--user-data-dir={}", profile_dir.display()))
             .arg("about:blank")
+            // Containers often leave DBUS_SESSION_BUS_ADDRESS set to a value
+            // Chromium cannot parse (`disabled:` from snapd), which aborts
+            // startup before the DevTools port opens. A headless browser has no
+            // use for a session bus, so clear it for this child only.
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .env("XDG_RUNTIME_DIR", &runtime_dir)
+            // /dev/shm is small in containers; without this Chrome can crash.
+            .arg("--disable-dev-shm-usage")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
