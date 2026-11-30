@@ -268,7 +268,18 @@ impl BrowserTool {
             }
             CLICK => {
                 let args: ClickArgs = parse_args(call.function_arguments()?)?;
-                self.action(Action::Click(args.selector)).await
+                let page_url = self.current_page_url().await?;
+                // A click is how a page starts a download, so enforce the
+                // download policy for the page's origin before dispatching.
+                self.paths
+                    .policy
+                    .check_download(&page_url)
+                    .map_err(BrowserError::page)?;
+                self.action(Action::Click {
+                    selector: args.selector,
+                    page_url,
+                })
+                .await
             }
             TYPE => {
                 let args: TypeArgs = parse_args(call.function_arguments()?)?;
@@ -300,13 +311,25 @@ impl BrowserTool {
 
 /// One interaction to run against the session.
 enum Action {
-    Click(String),
+    Click {
+        selector: String,
+        /// Origin the click happens on, checked against the download policy.
+        page_url: String,
+    },
     Type { selector: String, text: String, submit: bool },
     Scroll { dx: i64, dy: i64 },
     Back,
 }
 
 impl BrowserTool {
+    /// The URL currently loaded, for policy checks that depend on the site.
+    async fn current_page_url(&self) -> Result<String, BrowserError> {
+        with_session(&self.shared, &self.paths, async |session| {
+            Ok(session.page.current_url().to_string())
+        })
+        .await
+    }
+
     /// Runs one interaction under a timeout, then reports where the page ended
     /// up. A timeout returns a screenshot instead of hanging the turn.
     async fn action(&self, action: Action) -> Result<String, BrowserError> {
@@ -351,7 +374,7 @@ impl BrowserTool {
 
 async fn perform(action: Action, session: &mut BrowserSession) -> Result<(), BrowserError> {
     match action {
-        Action::Click(selector) => session.page.click(&selector).await,
+        Action::Click { selector, .. } => session.page.click(&selector).await,
         Action::Type {
             selector,
             text,

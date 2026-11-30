@@ -20,6 +20,8 @@ type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 pub(crate) struct Page {
     socket: Socket,
     next_id: AtomicU64,
+    /// Last URL this page navigated to, used for origin policy checks.
+    current_url: Option<String>,
 }
 
 impl Page {
@@ -32,6 +34,7 @@ impl Page {
         Ok(Self {
             socket,
             next_id: AtomicU64::new(1),
+            current_url: None,
         })
     }
 
@@ -89,6 +92,7 @@ impl Page {
         self.call("Page.enable", json!({})).await?;
         self.call("Page.navigate", json!({ "url": parsed.as_str() }))
             .await?;
+        self.current_url = Some(parsed.to_string());
         self.wait_for_ready().await
     }
 
@@ -117,6 +121,11 @@ impl Page {
             .ok_or_else(|| BrowserError::page("page read returned no value"))?;
         serde_json::from_str(raw)
             .map_err(|err| BrowserError::page(format!("page read was not JSON: {err}")))
+    }
+
+    /// The page's current URL, or `about:blank` before the first navigation.
+    pub(crate) fn current_url(&self) -> &str {
+        self.current_url.as_deref().unwrap_or("about:blank")
     }
 
     /// Evaluates an expression and returns its JSON value.
