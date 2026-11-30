@@ -210,8 +210,17 @@ mod tests {
 
     #[test]
     fn downloads_are_allowed_by_default() {
-        let policy = policy(r#"[browser_use.origins."https://files.test"] access = "deny""#);
-        policy.check_download("https://other.test/x").expect("not listed, allowed");
+        let policy = policy(
+            r#"
+            [browser_use.origins."https://files.test"]
+            downloads = "deny"
+            "#,
+        );
+        // Browsing the site is still fine; so is downloading from elsewhere.
+        policy.check_navigation("https://files.test/").expect("browsing allowed");
+        policy
+            .check_download("https://other.test/x")
+            .expect("not listed, allowed");
     }
 
     #[test]
