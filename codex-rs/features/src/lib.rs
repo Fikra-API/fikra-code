@@ -2035,7 +2035,7 @@ pub const FEATURES: &[FeatureSpec] = &[
     FeatureSpec {
         id: Feature::BrowserUse,
         key: "browser_use",
-        stage: Stage::Beta,
+        stage: Stage::UnderDevelopment,
         // Opt-in until 0.4.0: the tools add prompt weight to every turn and
         // need a browser binary that many machines do not have yet.
         default_enabled: false,
