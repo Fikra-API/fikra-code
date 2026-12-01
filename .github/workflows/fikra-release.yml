@@ -200,9 +200,47 @@ jobs:
           done
 
       - name: Install syft
-        uses: anchore/sbom-action/download-syft@9f7302141466aa6482940f15371237e9d9f4c34a # v0.19.0
-        with:
-          syft-version: v1.14.0
+        # The download action fetches from releases.githubusercontent.com, which
+        # returns HTTP 618 for unauthenticated bursts and failed two releases in a
+        # row. Use the authenticated API asset instead, with retries.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SYFT_VERSION: v1.14.0
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/syft"
+          mkdir -p "$dest"
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64)   asset="syft_${SYFT_VERSION#v}_linux_amd64.tar.gz" ;;
+            Linux-ARM64) asset="syft_${SYFT_VERSION#v}_linux_arm64.tar.gz" ;;
+            macOS-X64)   asset="syft_${SYFT_VERSION#v}_darwin_amd64.tar.gz" ;;
+            macOS-ARM64) asset="syft_${SYFT_VERSION#v}_darwin_arm64.tar.gz" ;;
+            Windows-X64) asset="syft_${SYFT_VERSION#v}_windows_amd64.zip" ;;
+            *)
+              echo "no syft asset for $RUNNER_OS-$RUNNER_ARCH" >&2
+              exit 1
+              ;;
+          esac
+          # `gh release download` goes through the authenticated API, so it is
+          # not subject to the anonymous download limits that broke this job.
+          for attempt in 1 2 3 4 5; do
+            if gh release download "$SYFT_VERSION" --repo anchore/syft \
+                 --pattern "$asset" --dir "$dest" --clobber; then
+              break
+            fi
+            if [[ "$attempt" == 5 ]]; then
+              echo "could not download $asset after 5 attempts" >&2
+              exit 1
+            fi
+            sleep $(( attempt * 5 ))
+          done
+          mkdir -p "$dest/out"
+          case "$asset" in
+            *.zip) unzip -q -o "$dest/$asset" -d "$dest/out" ;;
+            *) tar -xzf "$dest/$asset" -C "$dest/out" ;;
+          esac
+          install -m 0755 "$dest/out/syft" "$dest/syft-bin"
+          echo "$dest" >> "$GITHUB_PATH"
 
       - name: Generate SBOM
         shell: bash
