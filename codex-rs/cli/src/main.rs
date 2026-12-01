@@ -59,6 +59,7 @@ mod daemon_install;
 mod daemon_telemetry;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod desktop_app;
+mod browser_cmd;
 mod doctor;
 #[cfg(test)]
 #[path = "exec_args_tests.rs"]
@@ -198,6 +199,9 @@ enum Subcommand {
 
     /// Diagnose local Fikra Code installation, config, auth, and runtime health.
     Doctor(DoctorCommand),
+
+    /// Manage the agent's headless browser.
+    Browser(browser_cmd::BrowserCommand),
 
     /// Run commands within a Fikra Code-provided sandbox.
     Sandbox(SandboxCommand),
@@ -1831,6 +1835,14 @@ async fn dispatch_cli(
             )
             .await?;
         }
+        Some(Subcommand::Browser(browser)) => {
+            reject_remote_mode_for_subcommand(
+                root_remote.as_deref(),
+                root_remote_auth_token_env.as_deref(),
+                "browser",
+            )?;
+            browser_cmd::run_browser(browser).await?;
+        }
         Some(Subcommand::Cloud(mut cloud_cli)) => {
             reject_remote_mode_for_subcommand(
                 root_remote.as_deref(),
@@ -2470,7 +2482,8 @@ fn unsupported_subcommand_name_for_strict_config(
         | Some(Subcommand::Delete(_))
         | Some(Subcommand::Unarchive(_))
         | Some(Subcommand::Fork(_))
-        | Some(Subcommand::Doctor(_)) => None,
+        | Some(Subcommand::Doctor(_))
+        | Some(Subcommand::Browser(_)) => None,
         Some(Subcommand::AppServer(app_server)) if app_server.subcommand.is_none() => None,
         Some(Subcommand::AppServer(app_server)) => {
             Some(app_server_subcommand_name(app_server.subcommand.as_ref()))

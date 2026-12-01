@@ -15,16 +15,6 @@ const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 /// How often to poll for the port file while starting.
 const STARTUP_POLL: Duration = Duration::from_millis(100);
 
-/// Command names to try, in order. `$FIKRA_CHROME` wins if set.
-const BROWSER_CANDIDATES: &[&str] = &[
-    "chromium",
-    "chromium-browser",
-    "google-chrome",
-    "google-chrome-stable",
-    "chrome",
-    "msedge",
-];
-
 /// A running Chromium that exposes a CDP endpoint and owns a private profile.
 pub(crate) struct Chromium {
     child: Child,
@@ -43,6 +33,8 @@ impl Chromium {
             .map_err(|err| BrowserError::launch(format!("could not create profile dir: {err}")))?;
 
         let executable = find_executable()?;
+        let runtime_dir = profile_dir.join("runtime");
+        std::fs::create_dir_all(&runtime_dir).ok();
         let mut child = Command::new(&executable)
             .arg("--headless=new")
             .arg("--disable-gpu")
@@ -55,6 +47,14 @@ impl Chromium {
             .arg("--remote-debugging-port=0")
             .arg(format!("--user-data-dir={}", profile_dir.display()))
             .arg("about:blank")
+            // Containers often leave DBUS_SESSION_BUS_ADDRESS set to a value
+            // Chromium cannot parse (`disabled:` from snapd), which aborts
+            // startup before the DevTools port opens. A headless browser has no
+            // use for a session bus, so clear it for this child only.
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .env("XDG_RUNTIME_DIR", &runtime_dir)
+            // /dev/shm is small in containers; without this Chrome can crash.
+            .arg("--disable-dev-shm-usage")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -127,36 +127,39 @@ impl Drop for Chromium {
 }
 
 fn find_executable() -> Result<PathBuf, BrowserError> {
-    resolve_executable(
+    crate::install::resolve(
         std::env::var("FIKRA_CHROME").ok().as_deref(),
-        |name| which(name),
+        which,
+        managed_executable(),
     )
 }
 
-/// Picks the browser binary. Split out from `find_executable` so the rules can
-/// be tested without touching the process environment or the real PATH.
-pub(crate) fn resolve_executable(
-    override_path: Option<&str>,
-    lookup: impl Fn(&str) -> Option<PathBuf>,
-) -> Result<PathBuf, BrowserError> {
-    if let Some(explicit) = override_path {
-        let path = PathBuf::from(explicit);
-        if path.is_file() {
-            return Ok(path);
-        }
-        return Err(BrowserError::launch(format!(
-            "FIKRA_CHROME is set to {explicit}, but that file does not exist"
-        )));
+/// Whether a usable browser exists, or one could be installed on demand.
+///
+/// The extension uses this to stay out of the tool list on a machine that
+/// could only ever answer "no browser found". A managed download counts,
+/// because `fikra browser install` makes it usable.
+pub(crate) fn is_available() -> bool {
+    find_executable().is_ok() || crate::install::download_target().is_some()
+}
+
+/// Finds a browser on `PATH` only, ignoring the override and the managed copy.
+pub(crate) fn find_on_path() -> Option<PathBuf> {
+    crate::install::BROWSER_CANDIDATES
+        .iter()
+        .find_map(|name| which(name))
+}
+
+/// The managed download, when a Fikra home can be located.
+pub(crate) fn managed_executable() -> Option<PathBuf> {
+    fikra_home().map(|home| crate::install::managed_path(&home))
+}
+
+fn fikra_home() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("FIKRA_HOME") {
+        return Some(PathBuf::from(explicit));
     }
-    for candidate in BROWSER_CANDIDATES {
-        if let Some(found) = lookup(candidate) {
-            return Ok(found);
-        }
-    }
-    Err(BrowserError::launch(
-        "no browser found. Install Chromium, or set FIKRA_CHROME to its path."
-            .to_string(),
-    ))
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".fikra"))
 }
 
 fn which(name: &str) -> Option<PathBuf> {

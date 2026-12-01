@@ -81,6 +81,24 @@ impl BrowserUsePolicy {
         Ok(())
     }
 
+    /// Fails when the page is not allowed to start a download.
+    ///
+    /// A click that triggers a download is the common case: the page initiates
+    /// it, so the policy is checked against the page's origin before the click
+    /// is performed.
+    pub(crate) fn check_download(&self, url: &str) -> Result<(), String> {
+        let origin = origin_of(url)?;
+        if let Some(rule) = self.rule_for(&origin)
+            && rule.downloads.is_some_and(AllowDeny::denies)
+        {
+            return Err(format!(
+                "browser policy denies downloads from {origin}. Change \
+                 [browser_use.origins.\"{origin}\"] downloads in config.toml to allow them."
+            ));
+        }
+        Ok(())
+    }
+
     /// Fails when raw CDP evaluation is denied for `url`'s origin.
     pub(crate) fn check_full_cdp(&self, url: &str) -> Result<(), String> {
         let origin = origin_of(url)?;
@@ -174,6 +192,35 @@ mod tests {
             "http://localhost:3000"
         );
         assert_eq!(origin_of("https://x.test/p").unwrap(), "https://x.test");
+    }
+
+    #[test]
+    fn downloads_can_be_denied_independently_of_browsing() {
+        let policy = policy(
+            r#"
+            [browser_use.origins."https://files.test"]
+            access = "allow"
+            downloads = "deny"
+            "#,
+        );
+        policy.check_navigation("https://files.test/a").expect("browsing ok");
+        let error = policy.check_download("https://files.test/a").expect_err("denied");
+        assert!(error.contains("downloads"), "{error}");
+    }
+
+    #[test]
+    fn downloads_are_allowed_by_default() {
+        let policy = policy(
+            r#"
+            [browser_use.origins."https://files.test"]
+            downloads = "deny"
+            "#,
+        );
+        // Browsing the site is still fine; so is downloading from elsewhere.
+        policy.check_navigation("https://files.test/").expect("browsing allowed");
+        policy
+            .check_download("https://other.test/x")
+            .expect("not listed, allowed");
     }
 
     #[test]
