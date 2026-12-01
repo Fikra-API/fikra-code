@@ -2,6 +2,31 @@
 
 Downloads and checksums: https://github.com/Fikra-API/fikra-code/releases
 
+## 0.4.0
+
+- **`/balance` and `fikra usage` show your plan.** A plan buys an allowance, not
+  credit, so a subscriber's wallet reads zero while the account is fully
+  entitled. `fikra usage` printed "your balance is $0, top up" to paying
+  customers. It now shows the plan, then what is left in the 5-hour and weekly
+  windows, in KES for KES accounts, and only suggests a top-up when there is
+  neither credit nor a plan.
+- **The browser is on by default.** Enable nothing; if a browser is available
+  the agent gets `navigate`, `read_page`, `screenshot`, `click`, `type`, `scroll`
+  and `back`. If none is installed, the extension stays silent instead of
+  offering tools that can only fail.
+- **`fikra browser install` / `fikra browser status`.** Install fetches a pinned
+  Chrome for Testing into `FIKRA_HOME`; `--url-only` prints the URL for a machine
+  that cannot download. Status reports which browser the agent would use and
+  where it came from (`FIKRA_CHROME`, `PATH`, or the managed copy). Nothing is
+  downloaded implicitly during a session.
+- **Downloads can be denied per origin.** `downloads = "deny"` is now enforced:
+  a click on that origin is refused before it is dispatched.
+- **Chrome starts in containers.** The launch clears a malformed
+  `DBUS_SESSION_BUS_ADDRESS` (set to `disabled:` by snapd), gives the child a
+  private `XDG_RUNTIME_DIR`, and passes `--disable-dev-shm-usage`.
+- **CI runs the browser end-to-end tests** against real Chrome, not just a
+  compile.
+
 ## 0.3.9
 
 Fixed
