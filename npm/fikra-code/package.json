@@ -1,6 +1,6 @@
 {
   "name": "@lacesse/fikra-code",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Fikra Code: a lightweight terminal coding agent with every model in one plan.",
   "license": "Apache-2.0",
   "bin": {
