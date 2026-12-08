@@ -13,6 +13,8 @@ use codex_cli::cloud_config;
 use codex_cli::read_access_token_from_stdin;
 use codex_cli::read_api_key_from_stdin;
 use codex_cli::run_login_status;
+use codex_cli::run_usage;
+use migrate_cmd::run as run_migrate;
 use codex_cli::run_login_with_access_token;
 use codex_cli::run_login_with_api_key;
 use codex_cli::run_login_with_fikra_browser;
@@ -58,6 +60,7 @@ mod daemon_install;
 mod daemon_telemetry;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod desktop_app;
+mod browser_cmd;
 mod doctor;
 #[cfg(test)]
 #[path = "exec_args_tests.rs"]
@@ -68,6 +71,7 @@ mod exec_server_args_tests;
 mod marketplace_cmd;
 mod mcp_cmd;
 mod mcp_login;
+mod migrate_cmd;
 mod migrate_nfs_db;
 mod migrate_rollouts;
 mod plugin_cmd;
@@ -192,8 +196,17 @@ enum Subcommand {
     /// Update Fikra Code to the latest version.
     Update,
 
+    /// Show your Fikra API balance and recent usage.
+    Usage(UsageCommand),
+
+    /// Import project instructions from Cursor, Claude Code, Gemini CLI, Cline or Roo.
+    Migrate(migrate_cmd::MigrateCommand),
+
     /// Diagnose local Fikra Code installation, config, auth, and runtime health.
     Doctor(DoctorCommand),
+
+    /// Manage the agent's headless browser.
+    Browser(browser_cmd::BrowserCommand),
 
     /// Run commands within a Fikra Code-provided sandbox.
     Sandbox(SandboxCommand),
@@ -247,6 +260,15 @@ enum Subcommand {
     /// Inspect feature flags.
     Features(FeaturesCli),
 }
+
+#[derive(Debug, Parser)]
+struct UsageCommand {
+    /// Number of days of usage to show (1-90).
+    #[arg(long, default_value_t = 7)]
+    days: u32,
+}
+
+
 
 #[derive(Debug, Parser)]
 struct CompletionCommand {
@@ -1084,6 +1106,12 @@ async fn dispatch_cli(
     } = config_override_args::try_parse_from(std::env::args_os())
         .unwrap_or_else(|error| error.exit());
     ensure_fikra_default_config();
+    // `--zdr` is the flag form of FIKRA_ZDR. The Fikra provider reads the header
+    // value from this variable, so set it once before anything builds a request.
+    if interactive.zdr {
+        // SAFETY: single-threaded initialization, before any worker starts.
+        unsafe { std::env::set_var("FIKRA_ZDR", "true") };
+    }
     // Retain the launch target through TUI exit, even if a launcher changes selection.
     let daemon_cli_executable = arg0_paths
         .codex_self_exe
@@ -1784,6 +1812,22 @@ async fn dispatch_cli(
             )?;
             print_completion(completion_cli);
         }
+        Some(Subcommand::Usage(usage_cli)) => {
+            reject_remote_mode_for_subcommand(
+                root_remote.as_deref(),
+                root_remote_auth_token_env.as_deref(),
+                "usage",
+            )?;
+            run_usage(root_config_overrides.clone(), usage_cli.days).await;
+        }
+        Some(Subcommand::Migrate(migrate_cli)) => {
+            reject_remote_mode_for_subcommand(
+                root_remote.as_deref(),
+                root_remote_auth_token_env.as_deref(),
+                "migrate",
+            )?;
+            run_migrate(migrate_cli)?;
+        }
         Some(Subcommand::Update) => {
             reject_remote_mode_for_subcommand(
                 root_remote.as_deref(),
@@ -1805,6 +1849,14 @@ async fn dispatch_cli(
                 &arg0_paths,
             )
             .await?;
+        }
+        Some(Subcommand::Browser(browser)) => {
+            reject_remote_mode_for_subcommand(
+                root_remote.as_deref(),
+                root_remote_auth_token_env.as_deref(),
+                "browser",
+            )?;
+            browser_cmd::run_browser(browser).await?;
         }
         Some(Subcommand::Cloud(mut cloud_cli)) => {
             reject_remote_mode_for_subcommand(
@@ -2270,12 +2322,29 @@ async fn run_debug_models_command(
             None
         };
         let models_manager = build_models_manager(&config, auth_manager, runtime_auth);
-        models_manager
+        let catalog = models_manager
             .raw_model_catalog(
                 RefreshStrategy::OnlineIfUncached,
                 config.http_client_factory(),
             )
-            .await
+            .await;
+        // Fikra: prefer the live product catalog so new models appear without a
+        // release. Presentation only; anything missing keeps the bundled entry.
+        match codex_models_manager::FikraCatalog::load(
+            config.http_client_factory(),
+            config.codex_home.as_path(),
+        )
+        .await
+        {
+            Some(live) => {
+                // The listed catalog is also where a new session's default comes from.
+                live.persist_main_model(config.codex_home.as_path());
+                codex_protocol::openai_models::ModelsResponse {
+                    models: live.models,
+                }
+            }
+            None => catalog,
+        }
     };
 
     serde_json::to_writer(std::io::stdout(), &catalog)?;
@@ -2428,7 +2497,8 @@ fn unsupported_subcommand_name_for_strict_config(
         | Some(Subcommand::Delete(_))
         | Some(Subcommand::Unarchive(_))
         | Some(Subcommand::Fork(_))
-        | Some(Subcommand::Doctor(_)) => None,
+        | Some(Subcommand::Doctor(_))
+        | Some(Subcommand::Browser(_)) => None,
         Some(Subcommand::AppServer(app_server)) if app_server.subcommand.is_none() => None,
         Some(Subcommand::AppServer(app_server)) => {
             Some(app_server_subcommand_name(app_server.subcommand.as_ref()))
@@ -2445,6 +2515,8 @@ fn unsupported_subcommand_name_for_strict_config(
         Some(Subcommand::Logout(_)) => Some("logout"),
         Some(Subcommand::Completion(_)) => Some("completion"),
         Some(Subcommand::Update) => Some("update"),
+        Some(Subcommand::Usage(_)) => Some("usage"),
+        Some(Subcommand::Migrate(_)) => Some("migrate"),
         Some(Subcommand::Cloud(_)) => Some("cloud"),
         Some(Subcommand::Sandbox(_)) => Some("sandbox"),
         Some(Subcommand::Debug(_)) => Some("debug"),

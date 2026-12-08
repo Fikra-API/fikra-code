@@ -1,0 +1,82 @@
+name: 'Fikra Code'
+description: 'Run the Fikra Code agent on an issue or pull request when someone writes @fikra.'
+author: 'Fikra Research'
+branding:
+  icon: 'terminal'
+  color: 'orange'
+inputs:
+  prompt:
+    description: 'Task for the agent. Defaults to the @fikra mention body.'
+    required: false
+    default: ''
+  model:
+    description: 'Model id. Defaults to qwen3.8-27b (paid). Use qwen3.8-27b-free for the capped free tier.'
+    required: false
+    default: 'qwen3.8-27b'
+  api-key:
+    description: 'Fikra API key. Use a repository secret.'
+    required: true
+  github-token:
+    description: 'Token used to comment on the issue/PR. Defaults to the workflow token.'
+    required: false
+    default: ''
+runs:
+  using: 'composite'
+  steps:
+    - name: Install Fikra Code
+      shell: bash
+      run: |
+        set -euo pipefail
+        curl -fsSL https://fikraapi.co.ke/code/install.sh | sh
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+    - name: Run the agent and comment back
+      shell: bash
+      env:
+        FIKRA_API_KEY: ${{ inputs.api-key }}
+        FIKRA_MODEL: ${{ inputs.model }}
+        FIKRA_PROMPT: ${{ inputs.prompt }}
+        GH_TOKEN: ${{ inputs.github-token || github.token }}
+        REPO: ${{ github.repository }}
+        EVENT_PATH: ${{ github.event_path }}
+      run: |
+        set -euo pipefail
+        prompt="${FIKRA_PROMPT:-Run the task described in the triggering event.}"
+        # Run non-interactively; capture the transcript so a short summary can
+        # be posted back to the issue or PR.
+        out="$(mktemp)"
+        if fikra exec --model "$FIKRA_MODEL" "$prompt" 2>&1 | tee "$out"; then
+          status="done"
+        else
+          status="failed"
+        fi
+
+        number="$(python3 - "$EVENT_PATH" <<'PY'
+        import json, os, sys
+        path = sys.argv[1]
+        try:
+            data = json.load(open(path))
+        except Exception:
+            data = {}
+        issue = data.get("issue") or {}
+        pr = data.get("pull_request") or {}
+        n = (issue.get("number") or pr.get("number") or
+             (data.get("inputs") or {}).get("number"))
+        print(n or "")
+        PY
+        )"
+
+        if [ -n "$number" ]; then
+          {
+            echo "**@fikra** finished ($status), model \`$FIKRA_MODEL\`."
+            echo
+            echo '```'
+            tail -c 60000 "$out"
+            echo '```'
+            echo
+            echo "_Run by the Fikra Code GitHub action on \`$FIKRA_MODEL\`. Pricing: https://fikraapi.co.ke/code/pricing_"
+          } > "$RUNNER_TEMP/comment.md"
+          # -F expands @file to its contents; -f would post the literal path.
+          gh issue comment "$number" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md" \
+            || gh api "repos/$REPO/issues/$number/comments" -F body=@"$RUNNER_TEMP/comment.md" --jq .html_url
+        fi

@@ -104,6 +104,7 @@ use codex_protocol::error::CodexErrorDetails;
 use codex_protocol::error::Result as CodexResult;
 use codex_protocol::items::PlanItem;
 use codex_protocol::items::TurnItem;
+use codex_protocol::items::HookPromptFragment;
 use codex_protocol::items::build_hook_prompt_message;
 use codex_protocol::models::BaseInstructions;
 use codex_protocol::models::ContentItem;
@@ -533,6 +534,9 @@ pub(crate) async fn run_turn(
     );
     let mut completion_hooks = TurnCompletionHooks::default();
     let mut stop_hook_active = false;
+    let mut auto_continues: u8 = 0;
+    let mut auto_continues_total: u8 = 0;
+    let mut worked_this_turn = false;
     // A steer can reopen sampling within the same turn. Keep its aggregate until the turn ends.
     let turn_diff_tracker = turn_context
         .extension_data
@@ -692,15 +696,20 @@ pub(crate) async fn run_turn(
                 let AssistantMessages {
                     final_answer,
                     trailing_commentary,
+                    last_phase: sampling_request_last_phase,
                 } = sampling_request_last_agent_message;
                 let sampling_request_last_agent_message =
                     work.assistant_message(final_answer, trailing_commentary);
                 completion_hooks = TurnCompletionHooks {
                     last_assistant_message: sampling_request_last_agent_message,
+                    last_assistant_phase: sampling_request_last_phase,
                     notify_messages: Some(notify_messages),
                     stop_ran: false,
                 };
                 if model_needs_follow_up {
+                    worked_this_turn = true;
+                    // Progress since the last nudge: the per-stall budget starts over.
+                    auto_continues = 0;
                     sess.input_queue
                         .accept_mailbox_delivery_for_current_turn(
                             &sess.active_turn,
@@ -851,6 +860,46 @@ pub(crate) async fn run_turn(
 
                 if !needs_follow_up {
                     last_agent_message.clone_from(&completion_hooks.last_assistant_message);
+                    // Fikra: a reply that only announces the next step ends the turn
+                    // without a summary. Continue it (bounded) instead. The provider's
+                    // declared phase decides when present; the wording heuristic in
+                    // `unfinished_reply` is the fallback when it declares nothing.
+                    let turn_decision = super::turn_completion::decide(
+                        completion_hooks.last_assistant_phase.as_ref(),
+                        completion_hooks.last_assistant_message.as_deref(),
+                        worked_this_turn,
+                    );
+                    let continues = turn_decision.continues();
+                    let continued_by_heuristic = turn_decision.is_heuristic_continue();
+                    if auto_continues < super::unfinished_reply::MAX_AUTO_CONTINUES
+                        && auto_continues_total
+                            < super::unfinished_reply::MAX_AUTO_CONTINUES_PER_TURN
+                        && !cancellation_token.is_cancelled()
+                        && continues
+                        && let Some(nudge) = build_hook_prompt_message(
+                            &[HookPromptFragment::from_single_hook(
+                                super::unfinished_reply::CONTINUE_PROMPT,
+                                super::unfinished_reply::HOOK_RUN_ID,
+                            )],
+                            &sess.item_id_generator,
+                        )
+                    {
+                        auto_continues += 1;
+                        auto_continues_total = auto_continues_total.saturating_add(1);
+                        warn!(
+                            auto_continues,
+                            auto_continues_total,
+                            heuristic = continued_by_heuristic,
+                            "final reply looked unfinished; continuing the turn"
+                        );
+                        sess.record_response_item_and_emit_turn_item(
+                            &turn_context,
+                            &step_context.settings.model_info,
+                            nudge,
+                        )
+                        .await;
+                        continue;
+                    }
                     let stop_outcome = completion_hooks
                         .run_stop(&sess, &step_context, stop_hook_active)
                         .await;
@@ -1079,6 +1128,8 @@ pub(crate) async fn run_turn(
 #[derive(Default)]
 struct TurnCompletionHooks {
     last_assistant_message: Option<String>,
+    /// Phase the provider declared for `last_assistant_message`, if any.
+    last_assistant_phase: Option<MessagePhase>,
     notify_messages: Option<Vec<String>>,
     stop_ran: bool,
 }
@@ -2336,10 +2387,13 @@ pub(super) async fn built_tools(
 struct AssistantMessages {
     final_answer: Option<String>,
     trailing_commentary: Option<String>,
+    /// Provider-declared phase of the message that ended the response.
+    last_phase: Option<MessagePhase>,
 }
 
 impl AssistantMessages {
     fn record(&mut self, message: AssistantText) {
+        self.last_phase.clone_from(&message.phase);
         if message.is_final_answer {
             self.final_answer = Some(message.text);
             self.trailing_commentary = None;

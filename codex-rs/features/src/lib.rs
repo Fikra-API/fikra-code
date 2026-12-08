@@ -2036,6 +2036,8 @@ pub const FEATURES: &[FeatureSpec] = &[
         id: Feature::BrowserUse,
         key: "browser_use",
         stage: Stage::Stable,
+        // On by default from 0.4.0. The extension hides itself when no browser
+        // exists, so an enabled flag never advertises tools that cannot run.
         default_enabled: true,
     },
     FeatureSpec {

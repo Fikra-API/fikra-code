@@ -11,17 +11,21 @@ on:
         required: true
         default: 'v0.1.0'
       target:
-        description: 'Build all, linux, or windows'
+        description: 'Build all, linux, macos, or windows'
         required: true
         default: 'all'
         type: choice
         options:
           - all
           - linux
+          - macos
           - windows
 
 permissions:
   contents: write
+  # Keyless cosign signing uses the workflow's OIDC identity, so no key is stored.
+  id-token: write
+  attestations: write
 
 jobs:
   create-release:
@@ -36,7 +40,8 @@ jobs:
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
               --title "Fikra Code $tag" \
-              --notes "Fikra Code $tag"
+              --notes "Fikra Code $tag" \
+              --draft=false
 
   prepare:
     runs-on: ubuntu-latest
@@ -49,11 +54,13 @@ jobs:
           set -euo pipefail
           target="${{ inputs.target || 'all' }}"
           if [[ "$target" == "linux" ]]; then
-            echo 'matrix={"include":[{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04"}]}' >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04"},{"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm"}]}' >> "$GITHUB_OUTPUT"
+          elif [[ "$target" == "macos" ]]; then
+            echo 'matrix={"include":[{"target":"aarch64-apple-darwin","runner":"macos-15"},{"target":"x86_64-apple-darwin","runner":"macos-15"}]}' >> "$GITHUB_OUTPUT"
           elif [[ "$target" == "windows" ]]; then
             echo 'matrix={"include":[{"target":"x86_64-pc-windows-msvc","runner":"windows-latest"}]}' >> "$GITHUB_OUTPUT"
           else
-            echo 'matrix={"include":[{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04"},{"target":"x86_64-pc-windows-msvc","runner":"windows-latest"}]}' >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04"},{"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm"},{"target":"aarch64-apple-darwin","runner":"macos-15"},{"target":"x86_64-apple-darwin","runner":"macos-15"},{"target":"x86_64-pc-windows-msvc","runner":"windows-latest"}]}' >> "$GITHUB_OUTPUT"
           fi
 
   build:
@@ -65,12 +72,13 @@ jobs:
     env:
       CODEX_REPO_ROOT: ${{ github.workspace }}
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
-      CARGO_PROFILE_RELEASE_LTO: "off"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "z"
+      CARGO_PROFILE_RELEASE_LTO: "thin"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
       CARGO_PROFILE_RELEASE_DEBUG: "0"
-      CARGO_PROFILE_RELEASE_OPT_LEVEL: "0"
+      CARGO_PROFILE_RELEASE_STRIP: "symbols"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Enable git long paths
         if: runner.os == 'Windows'
@@ -86,11 +94,11 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: codex-rs
           cache-on-failure: true
-          shared-key: release-${{ matrix.target }}
+          shared-key: release-optz-${{ matrix.target }}
 
       - name: Install Zig
         if: contains(matrix.target, 'linux')
@@ -134,9 +142,6 @@ jobs:
           cd codex-rs
           STABLE_GIT_COMMIT="$(git rev-parse HEAD)"
           export STABLE_GIT_COMMIT
-          # Ship small binaries: no debug info, symbols stripped (was ~800 MB).
-          export CARGO_PROFILE_RELEASE_DEBUG=0
-          export CARGO_PROFILE_RELEASE_STRIP=symbols
           cargo build --target "${{ matrix.target }}" --release \
             --bin fikra \
             --bin codex-exec-server
@@ -173,6 +178,101 @@ jobs:
           fi
           printf '%s  %s\n' "$sum" "$new" > "dist/${{ matrix.target }}/${new}.sha256"
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.0.2
+
+      - name: Sign archive (keyless)
+        shell: bash
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          set -euo pipefail
+          cd codex-rs/dist/${{ matrix.target }}
+          for archive in fikra-package-*.tar.gz fikra-package-*.zip; do
+            [[ -e "$archive" ]] || continue
+            # Keyless: the signature is bound to this workflow run's OIDC identity,
+            # so verification needs no published public key to be trusted blindly.
+            cosign sign-blob --yes \
+              --bundle "${archive}.sigstore.json" \
+              "$archive"
+          done
+
+      - name: Install syft
+        # The download action fetches from releases.githubusercontent.com, which
+        # returns HTTP 618 for unauthenticated bursts and failed two releases in a
+        # row. Use the authenticated API asset instead, with retries.
+        # Windows runners default to PowerShell, where `set -euo pipefail` is a
+        # parse error. Force bash on every platform.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SYFT_VERSION: v1.14.0
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/syft"
+          mkdir -p "$dest"
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64)   asset="syft_${SYFT_VERSION#v}_linux_amd64.tar.gz" ;;
+            Linux-ARM64) asset="syft_${SYFT_VERSION#v}_linux_arm64.tar.gz" ;;
+            macOS-X64)   asset="syft_${SYFT_VERSION#v}_darwin_amd64.tar.gz" ;;
+            macOS-ARM64) asset="syft_${SYFT_VERSION#v}_darwin_arm64.tar.gz" ;;
+            Windows-X64) asset="syft_${SYFT_VERSION#v}_windows_amd64.zip" ;;
+            *)
+              echo "no syft asset for $RUNNER_OS-$RUNNER_ARCH" >&2
+              exit 1
+              ;;
+          esac
+          # `gh release download` goes through the authenticated API, so it is
+          # not subject to the anonymous download limits that broke this job.
+          for attempt in 1 2 3 4 5; do
+            if gh release download "$SYFT_VERSION" --repo anchore/syft \
+                 --pattern "$asset" --dir "$dest" --clobber; then
+              break
+            fi
+            if [[ "$attempt" == 5 ]]; then
+              echo "could not download $asset after 5 attempts" >&2
+              exit 1
+            fi
+            sleep $(( attempt * 5 ))
+          done
+          mkdir -p "$dest/out"
+          case "$asset" in
+            *.zip) unzip -q -o "$dest/$asset" -d "$dest/out" ;;
+            *) tar -xzf "$dest/$asset" -C "$dest/out" ;;
+          esac
+          # Install as $dest/bin/syft and put that dir on PATH. Previously the
+          # binary was named syft-bin while PATH pointed at $dest, so the next
+          # step failed with "syft: command not found" on every platform.
+          mkdir -p "$dest/bin"
+          install -m 0755 "$dest/out/syft" "$dest/bin/syft"
+          echo "$dest/bin" >> "$GITHUB_PATH"
+
+      - name: Generate SBOM
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd codex-rs/dist/${{ matrix.target }}
+          for archive in fikra-package-*.tar.gz fikra-package-*.zip; do
+            [[ -e "$archive" ]] || continue
+            # The archive holds statically linked Rust binaries, which have no OS
+            # package database for syft to read. The dependency list lives in
+            # Cargo.lock, so catalog that and attach the result to the archive.
+            syft "file:${GITHUB_WORKSPACE}/codex-rs/Cargo.lock" \
+              --source-name "$archive" \
+              -o cyclonedx-json > "${archive}.sbom.cdx.json"
+            components="$(
+              python3 -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('components',[])))" \
+                "${archive}.sbom.cdx.json"
+            )"
+            if [[ "$components" -eq 0 ]]; then
+              echo "SBOM for $archive has no components" >&2
+              exit 1
+            fi
+            echo "$archive: $components components"
+          done
+
       - name: Upload release assets
         shell: bash
         env:
@@ -180,4 +280,45 @@ jobs:
         run: |
           set -euo pipefail
           cd codex-rs/dist/${{ matrix.target }}
-          gh release upload "${{ inputs.tag || github.ref_name }}" fikra-package-* --clobber --repo "${GITHUB_REPOSITORY}"
+          gh release upload "${{ inputs.tag || github.ref_name }}" \
+            fikra-package-* \
+            --clobber --repo "${GITHUB_REPOSITORY}"
+
+  verify-signatures:
+    # Proves the published signatures verify against this repository's workflow
+    # identity, so a user can check a download without trusting a bundled key.
+    needs: [create-release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.0.2
+
+      - name: Verify every signed archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p verify && cd verify
+          gh release download "$TAG" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern 'fikra-package-*' \
+            --clobber
+          checked=0
+          for bundle in *.sigstore.json; do
+            [[ -e "$bundle" ]] || continue
+            archive="${bundle%.sigstore.json}"
+            cosign verify-blob "$archive" \
+              --bundle "$bundle" \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/fikra-release.yml@refs/tags/" \
+              --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+            checked=$((checked + 1))
+          done
+          if [[ "$checked" -eq 0 ]]; then
+            echo "No signature bundles were published" >&2
+            exit 1
+          fi
+          echo "verified $checked signed archives"

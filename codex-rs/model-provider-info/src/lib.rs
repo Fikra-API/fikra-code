@@ -760,7 +760,7 @@ pub const FIKRA_PROVIDER_NAME: &str = "Fikra";
 pub const FIKRA_BASE_URL: &str = "https://fikraapi.co.ke/v1";
 pub const FIKRA_API_KEY_ENV_VAR: &str = "FIKRA_API_KEY";
 /// Model used when neither the CLI nor config.toml selects one.
-pub const FIKRA_DEFAULT_MODEL: &str = "deepseek-v4-1-flash-economy-free";
+pub const FIKRA_DEFAULT_MODEL: &str = "qwen3.8-27b-free";
 
 impl ModelProviderInfo {
     /// The Fikra API. Authenticates with `FIKRA_API_KEY` when set, otherwise
@@ -776,6 +776,16 @@ impl ModelProviderInfo {
                     .into(),
             ),
             requires_openai_auth: true,
+            // Ride out a server restart or upstream rate-limit spell
+            // (~100 s with the 15 s backoff cap) instead of giving up after ~6 s.
+            request_max_retries: Some(10),
+            stream_max_retries: Some(12),
+            // Zero data retention for every request: export FIKRA_ZDR=true.
+            env_http_headers: Some(
+                [("X-Fikra-ZDR".to_string(), "FIKRA_ZDR".to_string())]
+                    .into_iter()
+                    .collect(),
+            ),
             ..Default::default()
         }
     }

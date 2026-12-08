@@ -1,0 +1,58 @@
+# One click: copy the @fikra workflow into your repo.
+# This is the "Actions" tab button. It opens a PR that adds the workflow file.
+name: Install @fikra
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Add the Fikra action workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .github/workflows
+          cat > .github/workflows/fikra.yml <<'YAML'
+          name: fikra
+          on:
+            issue_comment:
+              types: [created]
+          permissions:
+            contents: write
+            pull-requests: write
+            issues: write
+          jobs:
+            agent:
+              if: contains(github.event.comment.body, '@fikra')
+              runs-on: ubuntu-latest
+              steps:
+                - uses: actions/checkout@v7
+                - uses: Fikra-API/fikra-code/action@main
+                  with:
+                    api-key: ${{ secrets.FIKRA_API_KEY }}
+                    prompt: ${{ github.event.comment.body }}
+          YAML
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          branch="fikra/install-action"
+          git config user.name "fikra-bot"
+          git config user.email "bot@fikraapi.co.ke"
+          git checkout -B "$branch"
+          git add .github/workflows/fikra.yml
+          if git diff --cached --quiet; then
+            echo "workflow already present"; exit 0
+          fi
+          git commit -m "ci: add the @fikra action"
+          git push -f origin "$branch"
+          gh pr create --title "Add the @fikra action" \
+            --body "Mention \`@fikra <task>\` on any issue or PR and the agent runs here. Add a \`FIKRA_API_KEY\` secret (free tier needs no card). Docs: https://github.com/Fikra-API/fikra-code/blob/main/docs/GITHUB.md" \
+            --head "$branch" --repo "$GITHUB_REPOSITORY" || true

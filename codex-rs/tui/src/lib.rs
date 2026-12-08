@@ -106,6 +106,9 @@ pub(crate) use codex_app_server_client::legacy_core;
 pub(crate) use worktree_startup::ManagedTuiWorktree;
 
 mod activation_key_guard;
+mod budget;
+mod free_tier_notice;
+mod undo;
 mod additional_dirs;
 mod analytics;
 mod app;
@@ -222,6 +225,7 @@ mod sidebar_chooser;
 mod sidebar_image;
 mod sidebar_tab_strip;
 mod skills_helpers;
+mod fikra_commands;
 mod slash_command;
 mod startup_draft;
 mod startup_error;

@@ -498,6 +498,20 @@ impl ChatWidget {
                 self.emit_raw_output_mode_changed(enabled);
             }
             SlashCommand::Tui => self.show_tui_mode_picker(),
+            SlashCommand::Undo => {
+                // `/undo` reads the snapshots the last patch recorded in FIKRA_HOME.
+                match codex_utils_home_dir::find_codex_home() {
+                    Ok(home) => {
+                        let cwd = self.session_cwd().clone();
+                        match crate::undo::undo_last_edit(home.as_path(), &cwd.to_path_buf()) {
+                            Ok(message) => self.add_info_message(message, /*hint*/ None),
+                            Err(err) => self.add_error_message(format!("Could not undo: {err}")),
+                        }
+                    }
+                    Err(err) => self
+                        .add_error_message(format!("Could not locate FIKRA_HOME to undo: {err}")),
+                }
+            }
             SlashCommand::Diff => {
                 self.add_diff_in_progress();
                 let tx = self.app_event_tx.clone();
@@ -568,6 +582,75 @@ impl ChatWidget {
                     /*hint*/ None,
                 );
             }
+            SlashCommand::Pr => {
+                self.submit_user_message(crate::fikra_commands::pr_prompt("").into());
+            }
+            SlashCommand::Issue => {
+                self.submit_user_message(crate::fikra_commands::issue_prompt("").into());
+            }
+            SlashCommand::Kaggle => {
+                self.submit_user_message(crate::fikra_commands::kaggle_prompt("").into());
+            }
+            SlashCommand::Colab => {
+                let cwd = std::path::PathBuf::from(self.session_cwd().inferred_native_path_string());
+                self.submit_user_message(crate::fikra_commands::colab_prompt("", &cwd).into());
+            }
+            SlashCommand::Connect => {
+                let cwd = std::path::PathBuf::from(self.session_cwd().inferred_native_path_string());
+                let report = crate::fikra_commands::connection_report(&cwd);
+                self.add_plain_history_lines(
+                    report.lines().map(|l| ratatui::text::Line::from(l.to_string())).collect(),
+                );
+            }
+            SlashCommand::Balance => {
+                self.add_info_message("Checking your Fikra balance...".to_string(), /*hint*/ None);
+                let tx = self.app_event_tx.clone();
+                tokio::spawn(async move {
+                    let text = match crate::fikra_commands::api_key() {
+                        Some(key) => match codex_login::fikra_usage_report(&key, 7).await {
+                            Ok(report) => report,
+                            Err(err) => format!("Could not load your balance: {err}"),
+                        },
+                        None => "Not signed in. Run `fikra login` or set FIKRA_API_KEY.".to_string(),
+                    };
+                    let lines = text
+                        .lines()
+                        .map(|l| ratatui::text::Line::from(l.to_string()))
+                        .collect();
+                    tx.send(AppEvent::InsertHistoryCell(Box::new(
+                        crate::history_cell::PlainHistoryCell::new(lines),
+                    )));
+                });
+            }
+            SlashCommand::Budget => {
+                // Bare `/budget` shows the current status.
+                self.handle_budget_command_args("");
+            }
+            SlashCommand::Upgrade => {
+                let opened = webbrowser::open(crate::fikra_commands::PLANS_URL).is_ok();
+                self.add_info_message(
+                    if opened {
+                        format!("Opened Fikra plans: {}", crate::fikra_commands::PLANS_URL)
+                    } else {
+                        format!("Fikra plans: {}", crate::fikra_commands::PLANS_URL)
+                    },
+                    Some("Kenya: KES 200 a week with M-Pesa. International: from $10 a month.".to_string()),
+                );
+            }
+            SlashCommand::Docs => {
+                let _ = webbrowser::open(crate::fikra_commands::DOCS_URL);
+                self.add_info_message(format!("Fikra Code docs: {}", crate::fikra_commands::DOCS_URL), None);
+            }
+            SlashCommand::Catalog => {
+                let bundled: Vec<String> = codex_models_manager::bundled_models_response()
+                    .map(|response| response.models.into_iter().map(|m| m.slug).collect())
+                    .unwrap_or_default();
+                let live = crate::fikra_commands::live_catalog_slugs(&self.config.codex_home);
+                self.add_info_message(
+                    crate::fikra_commands::catalog_report(&bundled, live.as_deref()),
+                    None,
+                );
+            }
             SlashCommand::Usage => {
                 if self.ensure_usage_command_available() {
                     self.open_usage_menu();
@@ -627,6 +710,17 @@ impl ChatWidget {
                         /*hint*/ None,
                     );
                 }
+            }
+            // /compare needs its arguments, so it is handled in the
+            // args-aware path; reaching here means no arguments were given.
+            SlashCommand::Compare => {
+                self.add_info_message(
+                    "Usage: /compare <model-a> <model-b> <prompt>".to_string(),
+                    Some(
+                        "For example: /compare qwen3.8-max kimi-k3 explain this stack trace"
+                            .to_string(),
+                    ),
+                );
             }
             SlashCommand::TestApproval => {
                 use std::collections::HashMap;
@@ -785,6 +879,41 @@ impl ChatWidget {
         }
     }
 
+    /// `/budget` with optional inline args: no args shows status, a number sets
+    /// the session cap, `off` clears it.
+    fn handle_budget_command_args(&mut self, args: &str) {
+        let Some(codex_home) = codex_utils_home_dir::find_codex_home()
+            .ok()
+            .map(|home| home.as_path().to_path_buf())
+        else {
+            self.add_error_message("Could not locate FIKRA_HOME to read the budget.".to_string());
+            return;
+        };
+        let mut budget = crate::budget::load(&codex_home);
+        match crate::budget::parse_setting(args) {
+            None => {
+                let spent = self.session_spend_usd().unwrap_or(0.0);
+                self.add_info_message(budget.status_line(spent), /*hint*/ None);
+            }
+            Some(Err(message)) => self.add_error_message(message),
+            Some(Ok(amount)) => {
+                budget.session_usd = amount;
+                match crate::budget::save(&codex_home, &budget) {
+                    Ok(()) => {
+                        let spent = self.session_spend_usd().unwrap_or(0.0);
+                        self.add_info_message(
+                            format!("Saved. {}", budget.status_line(spent)),
+                            /*hint*/ None,
+                        );
+                    }
+                    Err(err) => {
+                        self.add_error_message(format!("Could not save the budget: {err}"))
+                    }
+                }
+            }
+        }
+    }
+
     fn dispatch_prepared_command_with_args(
         &mut self,
         cmd: SlashCommand,
@@ -802,12 +931,57 @@ impl ChatWidget {
             mention_bindings,
             source,
         } = prepared;
+        if cmd == SlashCommand::Compare {
+            let prompt_args = args.trim().to_string();
+            let Some(api_key) = crate::fikra_commands::api_key() else {
+                self.add_error_message(
+                    "Not signed in. Run `fikra login` or set FIKRA_API_KEY.".to_string(),
+                );
+                return;
+            };
+            let Some((left, right, prompt)) =
+                crate::fikra_commands::parse_compare_args(&prompt_args)
+            else {
+                self.add_info_message(
+                    "Usage: /compare <model-a> <model-b> <prompt>".to_string(),
+                    Some(
+                        "For example: /compare qwen3.8-max kimi-k3 explain this stack trace"
+                            .to_string(),
+                    ),
+                );
+                return;
+            };
+            self.add_info_message(
+                format!("Comparing {left} and {right}..."),
+                /*hint*/ None,
+            );
+            let tx = self.app_event_tx.clone();
+            tokio::spawn(async move {
+                let text = match crate::fikra_commands::compare_models(
+                    &api_key, &prompt, &left, &right,
+                )
+                .await
+                {
+                    Ok(report) => report,
+                    Err(err) => format!("Could not compare: {err}"),
+                };
+                let lines = text
+                    .lines()
+                    .map(|line| ratatui::text::Line::from(line.to_string()))
+                    .collect();
+                tx.send(AppEvent::InsertHistoryCell(Box::new(
+                    crate::history_cell::PlainHistoryCell::new(lines),
+                )));
+            });
+            return;
+        }
         let trimmed = args.trim();
         if trimmed.is_empty() {
             self.dispatch_command_from_source(cmd, source);
             return;
         }
         match cmd {
+            SlashCommand::Budget => self.handle_budget_command_args(trimmed),
             SlashCommand::Rc => self.add_error_message(
                 "Open /rc and choose Disable to turn off remote control.".into(),
             ),
@@ -841,6 +1015,19 @@ impl ChatWidget {
                         PathBuf::from(trimmed),
                     ),
                 });
+            }
+            SlashCommand::Pr => {
+                self.submit_user_message(crate::fikra_commands::pr_prompt(trimmed).into());
+            }
+            SlashCommand::Issue => {
+                self.submit_user_message(crate::fikra_commands::issue_prompt(trimmed).into());
+            }
+            SlashCommand::Kaggle => {
+                self.submit_user_message(crate::fikra_commands::kaggle_prompt(trimmed).into());
+            }
+            SlashCommand::Colab => {
+                let cwd = std::path::PathBuf::from(self.session_cwd().inferred_native_path_string());
+                self.submit_user_message(crate::fikra_commands::colab_prompt(trimmed, &cwd).into());
             }
             SlashCommand::Cd => self.request_working_directory_change(trimmed),
             SlashCommand::Pwd => {
@@ -1335,6 +1522,13 @@ impl ChatWidget {
             | SlashCommand::Rc
             | SlashCommand::Pwd
             | SlashCommand::Usage
+            | SlashCommand::Connect
+            | SlashCommand::Balance
+            | SlashCommand::Undo
+            | SlashCommand::Budget
+            | SlashCommand::Upgrade
+            | SlashCommand::Docs
+            | SlashCommand::Catalog
             | SlashCommand::DebugConfig
             | SlashCommand::Ps
             | SlashCommand::Stop
@@ -1353,7 +1547,8 @@ impl ChatWidget {
             | SlashCommand::Rename
             | SlashCommand::Voice
             | SlashCommand::Recap
-            | SlashCommand::TestApproval => QueueDrain::Continue,
+            | SlashCommand::TestApproval
+            | SlashCommand::Compare => QueueDrain::Continue,
             SlashCommand::Cd => match self.thread_id {
                 Some(thread_id) if self.can_change_working_directory(thread_id) => QueueDrain::Stop,
                 _ => QueueDrain::Continue,
@@ -1377,6 +1572,10 @@ impl ChatWidget {
             | SlashCommand::Init
             | SlashCommand::Compact
             | SlashCommand::Review
+            | SlashCommand::Pr
+            | SlashCommand::Issue
+            | SlashCommand::Kaggle
+            | SlashCommand::Colab
             | SlashCommand::Model
             | SlashCommand::Presets
             | SlashCommand::Plan

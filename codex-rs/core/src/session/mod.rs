@@ -259,6 +259,7 @@ mod compaction_replacement;
 mod config_refresh;
 pub(crate) mod context_window;
 mod daemon_recovery;
+pub(crate) mod edit_snapshots;
 mod environment;
 mod extension_interruption;
 pub(crate) mod extension_metrics;
@@ -295,6 +296,9 @@ mod step_activation;
 pub(crate) mod step_context;
 pub(crate) mod step_settings;
 mod thread_settings;
+mod turn_completion;
+mod unfinished_reply;
+pub(crate) mod undo_journal;
 pub(crate) mod time_reminder;
 mod token_budget;
 pub(crate) mod turn;
@@ -1860,6 +1864,9 @@ impl Session {
                     Self::last_token_usage_record_from_rollout(&rollout_items);
 
                 let thread_id = self.thread_id();
+                // Keep the permissions the user granted in an earlier run; otherwise resume
+                // rebuilds the first turn from config and falls back to `on-request`.
+                self.restore_persisted_permissions(&rollout_items).await;
                 let current_settings = self.thread_settings_snapshot().await;
                 let persisted_settings = rollout_items.iter().rev().find_map(|item| match item {
                     RolloutItem::EventMsg(EventMsg::ThreadSettingsApplied(event))
@@ -2163,6 +2170,77 @@ impl Session {
     ) {
         let mut state = self.state.lock().await;
         state.set_previous_turn_settings(previous_turn_settings);
+    }
+
+    /// Re-applies the approval policy and sandbox policy a resumed thread was last saved with.
+    ///
+    /// Resume builds the first turn from current config, which drops a permission grant the
+    /// user made in an earlier run. Restoring the persisted values keeps "full access" sticky
+    /// across restarts. Sessions that never recorded a policy keep the config default.
+    async fn restore_persisted_permissions(&self, rollout_items: &[RolloutItem]) {
+        let thread_id = self.thread_id();
+        let Some(settings) = rollout_items.iter().rev().find_map(|item| match item {
+            RolloutItem::EventMsg(EventMsg::ThreadSettingsApplied(event))
+                if event.thread_id == Some(thread_id) =>
+            {
+                Some(&event.thread_settings)
+            }
+            _ => None,
+        }) else {
+            return;
+        };
+
+        let overrides = codex_protocol::protocol::ThreadSettingsOverrides {
+            approval_policy: Some(settings.approval_policy),
+            approvals_reviewer: Some(settings.approvals_reviewer),
+            permission_profile: Some(settings.permission_profile.clone()),
+            active_permission_profile: settings.active_permission_profile.clone(),
+            ..Default::default()
+        };
+
+        match self
+            .update_settings(thread_settings::prepare_update(
+                overrides,
+                &self.services.selected_capability_roots,
+            ))
+            .await
+        {
+            Ok(_) => {}
+            Err(err) => {
+                warn!("could not restore persisted permissions on resume: {err}");
+            }
+        }
+    }
+
+    /// Records one applied patch for `/undo`: durable journal plus the in-memory stack.
+    ///
+    /// Lives here because `Session::state` is private to this module tree; tool
+    /// handlers call this instead of touching state directly.
+    pub(crate) async fn record_edit_for_undo(&self, snapshot: edit_snapshots::EditSnapshot) {
+        let journal = undo_journal::JournalEntry {
+            cwd: snapshot.cwd.clone(),
+            files: snapshot
+                .files
+                .iter()
+                .map(|file| {
+                    undo_journal::JournalFile::from_bytes(
+                        file.path.clone(),
+                        file.previous_content.as_deref(),
+                    )
+                })
+                .collect(),
+        };
+        // Durable first: `/undo` runs in the TUI, which cannot see session memory.
+        // A write failure only costs undoability, so it must not fail the patch.
+        let codex_home = {
+            let state = self.state.lock().await;
+            state.session_configuration.codex_home().to_path_buf()
+        };
+        if let Err(err) = undo_journal::append(&codex_home, &journal) {
+            tracing::warn!("could not record edit for /undo: {err}");
+        }
+        let mut state = self.state.lock().await;
+        state.edit_snapshots.push(snapshot);
     }
 
     pub(crate) async fn update_settings(
