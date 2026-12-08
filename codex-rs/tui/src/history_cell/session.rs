@@ -418,6 +418,11 @@ impl HistoryCell for SessionHeaderHistoryCell {
         }
         model_line.push("  ".into());
         model_line.push(if free { " free ".black().on_green() } else { " paid ".dim().reversed() });
+        // The free tier no longer trains on prompts; say so once on the model
+        // line so a developer testing on a work repo does not have to guess.
+        if free {
+            model_line.push("  no training on your prompts ".dim());
+        }
         let (gh, kaggle, colab) = self.connections;
         let mark = |ok: bool, name: &'static str| -> Vec<Span<'static>> {
             if ok {

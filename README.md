@@ -19,7 +19,7 @@
 
 <p align="center">
   <img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue" />
-  <img alt="Linux, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey" />
+  <img alt="macOS, Linux, Windows" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey" />
   <img alt="Rust" src="https://img.shields.io/badge/built%20with-Rust-orange" />
 </p>
 
@@ -29,7 +29,7 @@ Fikra Code is a small command-line coding agent. It reads a project, runs comman
 
 ## Install
 
-Linux:
+macOS or Linux:
 
 ```sh
 curl -fsSL https://fikraapi.co.ke/code/install.sh | sh
@@ -40,6 +40,16 @@ Windows PowerShell:
 ```powershell
 irm https://fikraapi.co.ke/code/install.ps1 | iex
 ```
+
+Or with a package manager:
+
+```sh
+npx @fikra/code "add tests for the parser"
+brew install Fikra-API/tap/fikra
+```
+
+Migrating from another agent? `fikra migrate` imports `.cursorrules`,
+`CLAUDE.md`, `GEMINI.md`, `.clinerules` and `.roorules` into one `AGENTS.md`.
 
 
 ## How light is it?

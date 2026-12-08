@@ -1,0 +1,14 @@
+{
+  "name": "@fikra/code",
+  "version": "0.4.0",
+  "description": "Fikra Code: a lightweight terminal coding agent with every model in one plan.",
+  "license": "Apache-2.0",
+  "bin": { "fikra": "bin/fikra.js" },
+  "files": ["bin/", "lib/", "README.md"],
+  "engines": { "node": ">=18" },
+  "os": ["darwin", "linux", "win32"],
+  "cpu": ["x64", "arm64"],
+  "repository": { "type": "git", "url": "https://github.com/Fikra-API/fikra-code" },
+  "homepage": "https://fikraapi.co.ke/fikra-code",
+  "keywords": ["coding-agent", "ai", "cli", "terminal", "fikra"]
+}

@@ -14,6 +14,7 @@ use codex_cli::read_access_token_from_stdin;
 use codex_cli::read_api_key_from_stdin;
 use codex_cli::run_login_status;
 use codex_cli::run_usage;
+use migrate_cmd::run as run_migrate;
 use codex_cli::run_login_with_access_token;
 use codex_cli::run_login_with_api_key;
 use codex_cli::run_login_with_fikra_browser;
@@ -70,6 +71,7 @@ mod exec_server_args_tests;
 mod marketplace_cmd;
 mod mcp_cmd;
 mod mcp_login;
+mod migrate_cmd;
 mod migrate_nfs_db;
 mod migrate_rollouts;
 mod plugin_cmd;
@@ -197,6 +199,9 @@ enum Subcommand {
     /// Show your Fikra API balance and recent usage.
     Usage(UsageCommand),
 
+    /// Import project instructions from Cursor, Claude Code, Gemini CLI, Cline or Roo.
+    Migrate(migrate_cmd::MigrateCommand),
+
     /// Diagnose local Fikra Code installation, config, auth, and runtime health.
     Doctor(DoctorCommand),
 
@@ -262,6 +267,8 @@ struct UsageCommand {
     #[arg(long, default_value_t = 7)]
     days: u32,
 }
+
+
 
 #[derive(Debug, Parser)]
 struct CompletionCommand {
@@ -1813,6 +1820,14 @@ async fn dispatch_cli(
             )?;
             run_usage(root_config_overrides.clone(), usage_cli.days).await;
         }
+        Some(Subcommand::Migrate(migrate_cli)) => {
+            reject_remote_mode_for_subcommand(
+                root_remote.as_deref(),
+                root_remote_auth_token_env.as_deref(),
+                "migrate",
+            )?;
+            run_migrate(migrate_cli)?;
+        }
         Some(Subcommand::Update) => {
             reject_remote_mode_for_subcommand(
                 root_remote.as_deref(),
@@ -2501,6 +2516,7 @@ fn unsupported_subcommand_name_for_strict_config(
         Some(Subcommand::Completion(_)) => Some("completion"),
         Some(Subcommand::Update) => Some("update"),
         Some(Subcommand::Usage(_)) => Some("usage"),
+        Some(Subcommand::Migrate(_)) => Some("migrate"),
         Some(Subcommand::Cloud(_)) => Some("cloud"),
         Some(Subcommand::Sandbox(_)) => Some("sandbox"),
         Some(Subcommand::Debug(_)) => Some("debug"),

@@ -4,7 +4,7 @@
 
 | Requirement                 | Details                                          |
 | --------------------------- | ------------------------------------------------ |
-| Operating systems           | Linux (Ubuntu 20.04+/Debian 10+) and Windows 11   |
+| Operating systems           | macOS (Apple silicon & Intel), Linux (Ubuntu 20.04+/Debian 10+), Windows 11 |
 | Git (optional, recommended) | 2.23+ for built-in PR helpers                    |
 | RAM                         | 4-GB minimum (8-GB recommended)                  |
 
