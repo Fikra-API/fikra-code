@@ -1,15 +1,15 @@
-# @fikra/code
+# @lacesse/fikra-code
 
 Install and run [Fikra Code](https://fikraapi.co.ke/fikra-code), a lightweight terminal coding agent.
 
 ```sh
-npx @fikra/code "add tests for the parser"
+npx @lacesse/fikra-code "add tests for the parser"
 ```
 
 The npm package resolves the signed release binary for your OS (macOS, Linux, Windows) and runs it. To install permanently:
 
 ```sh
-npm i -g @fikra/code
+npm i -g @lacesse/fikra-code
 fikra
 ```
 

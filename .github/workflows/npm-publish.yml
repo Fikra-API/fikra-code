@@ -1,7 +1,7 @@
 name: npm publish
 
 # Publishes npm/fikra-code to npm on a tag or by hand. Requires an NPM_TOKEN
-# repository secret with publish rights to the @fikra scope. Until it exists,
+# repository secret with publish rights to the @lacesse scope. Until it exists,
 # `npm publish` fails with ENEEDAUTH and nothing is published.
 on:
   workflow_dispatch:

@@ -44,7 +44,7 @@ irm https://fikraapi.co.ke/code/install.ps1 | iex
 Or with a package manager:
 
 ```sh
-npx @fikra/code "add tests for the parser"
+npx @lacesse/fikra-code "add tests for the parser"
 brew install Fikra-API/tap/fikra
 ```
 
