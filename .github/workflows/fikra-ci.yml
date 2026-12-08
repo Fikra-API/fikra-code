@@ -89,6 +89,8 @@ jobs:
           name: fikra-linux-x86_64-debug
           path: codex-rs/target/debug/fikra
           retention-days: 7
+          # Explicit so the v7 bump is behavior-neutral on a missing binary.
+          if-no-files-found: error
 
   cross-platform-build:
     # Compile-only on the two platforms the Linux job cannot cover. A PR that
