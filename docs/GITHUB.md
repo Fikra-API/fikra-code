@@ -44,9 +44,19 @@ The text after `@fikra` is the prompt. Good ones are specific and verifiable:
 - `@fikra add a test for the empty cart case in src/cart.py`
 - `@fikra review this PR for null handling in the parser`
 
-## Cost
+## Cost and privacy
 
-The default model is `qwen3.8-27b-free`, which is free within the daily request and token cap, so a public repo can run it at near-zero cost. Point `model:` at a paid model only when you have a plan or wallet balance. Pricing is at <https://fikraapi.co.ke/code/pricing>.
+The default model is `qwen3.8-27b` (paid, from your plan or wallet) because write and fix tasks need network access and a stronger model. Set `model: qwen3.8-27b-free` to use the capped free tier instead (3 days from first use, 200 requests and 2M tokens a day, and prompts on the free model are not used for training). Pricing is at <https://fikraapi.co.ke/code/pricing>.
+
+## Use it on your own repos
+
+The same setup works on any repository you own. Add the workflow, add `FIKRA_API_KEY`, and then on an issue or in a PR write:
+
+```
+@fikra the CI job fails on Node 22, find the cause and open a fix
+```
+
+The agent checks out the repo at the PR head, runs the task, and replies in the thread. That is the same loop `@codex` and `@claude` use, on your own key and your own budget.
 
 ## Security
 

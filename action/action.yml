@@ -10,9 +10,9 @@ inputs:
     required: false
     default: ''
   model:
-    description: 'Model id. Defaults to the free tier (qwen3.8-27b-free).'
+    description: 'Model id. Defaults to qwen3.8-27b (paid). Use qwen3.8-27b-free for the capped free tier.'
     required: false
-    default: 'qwen3.8-27b-free'
+    default: 'qwen3.8-27b'
   api-key:
     description: 'Fikra API key. Use a repository secret.'
     required: true
@@ -74,8 +74,9 @@ runs:
             tail -c 60000 "$out"
             echo '```'
             echo
-            echo "_Run by the Fikra Code GitHub action. Free tier uses qwen3.8-27b-free; see https://fikraapi.co.ke/code/pricing._"
+            echo "_Run by the Fikra Code GitHub action on \`$FIKRA_MODEL\`. Pricing: https://fikraapi.co.ke/code/pricing_"
           } > "$RUNNER_TEMP/comment.md"
-          gh api "repos/$REPO/issues/$number/comments" -f body="@$RUNNER_TEMP/comment.md" --jq .html_url \
-            || gh issue comment "$number" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"
+          # -F expands @file to its contents; -f would post the literal path.
+          gh issue comment "$number" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md" \
+            || gh api "repos/$REPO/issues/$number/comments" -F body=@"$RUNNER_TEMP/comment.md" --jq .html_url
         fi

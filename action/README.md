@@ -23,7 +23,7 @@ jobs:
         with:
           api-key: ${{ secrets.FIKRA_API_KEY }}
           prompt: ${{ github.event.comment.body }}
-          # model: qwen3.8-27b-free   # or a paid model from a plan
+          # model: qwen3.8-27b        # default; qwen3.8-27b-free for the capped free tier
 ```
 
 Add `FIKRA_API_KEY` as a repository secret. The free tier needs no card; paid
@@ -31,6 +31,7 @@ models draw from a plan or wallet. Pricing: https://fikraapi.co.ke/code/pricing
 
 ## Cost
 
-Default model is `qwen3.8-27b-free`, which is free within the daily request and
-token cap, so public repositories can adopt it at near-zero cost. Point `model`
-at a paid model only when you have a plan or wallet balance.
+The default model is `qwen3.8-27b` (paid, draws from your plan or wallet) because
+write and fix tasks need network access and a stronger model. Set
+`model: qwen3.8-27b-free` for the capped free tier (3 days from first use,
+200 requests and 2M tokens a day).
