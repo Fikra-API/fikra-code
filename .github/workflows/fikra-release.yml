@@ -239,8 +239,12 @@ jobs:
             *.zip) unzip -q -o "$dest/$asset" -d "$dest/out" ;;
             *) tar -xzf "$dest/$asset" -C "$dest/out" ;;
           esac
-          install -m 0755 "$dest/out/syft" "$dest/syft-bin"
-          echo "$dest" >> "$GITHUB_PATH"
+          # Install as $dest/bin/syft and put that dir on PATH. Previously the
+          # binary was named syft-bin while PATH pointed at $dest, so the next
+          # step failed with "syft: command not found" on every platform.
+          mkdir -p "$dest/bin"
+          install -m 0755 "$dest/out/syft" "$dest/bin/syft"
+          echo "$dest/bin" >> "$GITHUB_PATH"
 
       - name: Generate SBOM
         shell: bash
