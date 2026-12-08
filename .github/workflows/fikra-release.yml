@@ -203,6 +203,9 @@ jobs:
         # The download action fetches from releases.githubusercontent.com, which
         # returns HTTP 618 for unauthenticated bursts and failed two releases in a
         # row. Use the authenticated API asset instead, with retries.
+        # Windows runners default to PowerShell, where `set -euo pipefail` is a
+        # parse error. Force bash on every platform.
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SYFT_VERSION: v1.14.0
