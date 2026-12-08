@@ -25,6 +25,9 @@
 
 ---
 
+> **Tag `@fikra` on an issue.** Set up the [Fikra Code action](action/) once and anyone can write `@fikra fix the failing test` in an issue or PR and the agent runs in your repo, then comments what it did. Free tier, no card, no GPU. Copy-paste setup in [docs/GITHUB.md](docs/GITHUB.md).
+
+---
 Fikra Code is a small command-line coding agent. It reads a project, runs commands, edits files and reports back. It is built to stay usable on a low-end laptop and on a connection that drops, and it is designed around the [Fikra API](https://fikraapi.co.ke) as its default model provider.
 
 ## Install
@@ -50,6 +53,33 @@ brew install Fikra-API/tap/fikra
 
 Migrating from another agent? `fikra migrate` imports `.cursorrules`,
 `CLAUDE.md`, `GEMINI.md`, `.clinerules` and `.roorules` into one `AGENTS.md`.
+
+## Tag @fikra on GitHub
+
+Drop this in `.github/workflows/fikra.yml`, add a `FIKRA_API_KEY` repository secret, and anyone on the repo can write `@fikra <task>` in an issue or pull request:
+
+```yaml
+name: fikra
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+jobs:
+  agent:
+    if: contains(github.event.comment.body, '@fikra')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Fikra-API/fikra-code/action@main
+        with:
+          api-key: ${{ secrets.FIKRA_API_KEY }}
+          prompt: ${{ github.event.comment.body }}
+```
+
+The agent runs on the default free model (`qwen3.8-27b-free`), so a public repo can adopt it at near-zero cost. Full guide: [docs/GITHUB.md](docs/GITHUB.md).
 
 
 ## How light is it?
