@@ -480,13 +480,16 @@ const ASK_FOR_APPROVAL_LABEL: &str = "Ask for approval";
 const APPROVE_FOR_ME_LABEL: &str = "Approve for me";
 const AUTO_REVIEW_DESCRIPTION: &str = "Only ask for actions detected as potentially unsafe";
 const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
-// Fikra: model, branch, open PR and context left first (Copilot-style footer).
-const DEFAULT_STATUS_LINE_ITEMS: [&str; 5] = [
+// Fikra: model, usage left, branch, PR and context (Copilot-style footer).
+// Usage sits second on purpose: nobody should have to run /usage to know how
+// much of their allowance is left or when it resets.
+const DEFAULT_STATUS_LINE_ITEMS: [&str; 6] = [
     "model-with-reasoning",
+    "five-hour-limit",
+    "weekly-limit",
     "git-branch",
     "pull-request-number",
     "context-remaining",
-    "current-dir",
 ];
 
 /// Common initialization parameters shared by all `ChatWidget` constructors.

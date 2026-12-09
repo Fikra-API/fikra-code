@@ -190,6 +190,90 @@ pub(crate) fn is_session_history_prefix_cell(cell: &dyn HistoryCell) -> bool {
     clippy::too_many_arguments,
     reason = "keep local preferences separate while the legacy Config parameter is still required"
 )]
+/// Fikra: first-run guidance. A brand new user sees a blank prompt with no
+/// idea what to type. This inspects the directory and suggests three concrete
+/// tasks, plus offers `fikra migrate` when another agent's rules are present.
+fn fikra_first_run_lines(cwd: &std::path::Path) -> Option<Vec<Line<'static>>> {
+    let has_project = cwd.join("Cargo.toml").exists()
+        || cwd.join("package.json").exists()
+        || cwd.join("pyproject.toml").exists()
+        || cwd.join("go.mod").exists()
+        || cwd.join("requirements.txt").exists()
+        || cwd.join("Makefile").exists();
+    let has_tests = cwd.join("tests").is_dir()
+        || cwd.join("test").is_dir()
+        || cwd.join("__tests__").is_dir();
+
+    // Rules from another agent are the single most useful thing to offer,
+    // because switching tools otherwise loses weeks of tuning.
+    let foreign_rules: Vec<&str> = [
+        ".cursorrules",
+        ".cursor",
+        "CLAUDE.md",
+        "GEMINI.md",
+        ".clinerules",
+        ".roorules",
+    ]
+    .into_iter()
+    .filter(|p| cwd.join(p).exists())
+    .collect();
+
+    if !has_project && foreign_rules.is_empty() {
+        return None;
+    }
+
+    let accent = accent_color();
+    let mut lines: Vec<Line<'static>> = vec![
+        Line::default(),
+        Line::from(vec!["  First time here? Three ways to start:".dim()]),
+        Line::default(),
+    ];
+
+    let mut suggestions: Vec<(&str, &str)> = Vec::new();
+    if has_project {
+        suggestions.push((
+            "fikra \"explain how this project is organised\"",
+            "map the code before touching it",
+        ));
+    }
+    if has_tests {
+        suggestions.push((
+            "fikra \"run the tests and fix whatever fails\"",
+            "real work, end to end",
+        ));
+    }
+    suggestions.push((
+        "fikra review --staged",
+        "check your changes before you commit",
+    ));
+
+    for (cmd, what) in suggestions.iter().take(3) {
+        lines.push(Line::from(vec![
+            "   ".into(),
+            format!("{cmd}").fg(accent).bold(),
+        ]));
+        lines.push(Line::from(vec![
+            "      ".into(),
+            format!("{what}").dim(),
+        ]));
+    }
+
+    if !foreign_rules.is_empty() {
+        lines.push(Line::default());
+        lines.push(Line::from(vec![
+            "  Found rules from another agent (".dim(),
+            foreign_rules.join(", ").fg(accent),
+            ").".dim(),
+        ]));
+        lines.push(Line::from(vec![
+            "  Bring them across with ".dim(),
+            "fikra migrate".fg(accent).bold(),
+            " — it writes one AGENTS.md and never overwrites.".dim(),
+        ]));
+    }
+    Some(lines)
+}
+
 pub(crate) fn new_session_info(
     config: &Config,
     local_settings: &crate::local_settings::LocalSettings,
@@ -264,6 +348,13 @@ pub(crate) fn new_session_info(
             ];
             parts.push(Box::new(PlainHistoryCell { lines }));
         }
+    }
+
+    // Fikra: first-run guidance, only on a brand new session.
+    if is_first_event
+        && let Some(lines) = fikra_first_run_lines(session.cwd.to_path_buf().as_path())
+    {
+        parts.push(Box::new(PlainHistoryCell { lines }));
     }
 
     SessionInfoCell(CompositeHistoryCell { parts })

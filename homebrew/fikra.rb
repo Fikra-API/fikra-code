@@ -3,7 +3,7 @@
 class Fikra < Formula
   desc "Lightweight terminal coding agent with every model in one plan"
   homepage "https://fikraapi.co.ke/fikra-code"
-  version "0.4.2"
+  version "0.4.3"
   license "Apache-2.0"
 
   on_macos do
