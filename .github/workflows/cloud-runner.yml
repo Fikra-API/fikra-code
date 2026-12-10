@@ -33,19 +33,16 @@ jobs:
           set -euo pipefail
           resp=$(curl -fsS -H "x-cloud-runner-secret: $SECRET" \
             "$API/v1/cloud/runner/task/${{ inputs.task_id }}")
-          echo "$resp" > task.json
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
-          d = json.load(open("task.json"))
-          t = d.get("task") or {}
-          print("cancelled=" + ("true" if d.get("cancelled") else "false"))
-          print("repo=" + (t.get("repo") or ""))
-          print("branch=" + (t.get("branch") or "main"))
-          print("model=" + (t.get("model") or ""))
-          PY
-          python3 -c "import json;open('task_prompt.txt','w').write((json.load(open('task.json')).get('task') or {}).get('task') or '')"
-          test -s task_prompt.txt
-          token=$(python3 -c "import json;print(json.load(open('task.json')).get('git_token') or '')")
+          # Handoff files go to RUNNER_TEMP, never the workspace: the next step
+          # is actions/checkout, which cleans the workspace, and that is what
+          # deleted task_prompt.txt before the agent could read it.
+          mkdir -p "$RUNNER_TEMP/fikra"
+          echo "$resp" > "$RUNNER_TEMP/fikra/task.json"
+          export FIKRA_TASK="$RUNNER_TEMP/fikra/task.json"
+          python3 -c 'import json,os;d=json.load(open(os.environ["FIKRA_TASK"]));t=d.get("task") or {};print("cancelled="+("true" if d.get("cancelled") else "false"));print("repo="+(t.get("repo") or ""));print("branch="+(t.get("branch") or "main"));print("model="+(t.get("model") or ""))' >> "$GITHUB_OUTPUT"
+          python3 -c 'import json,os;d=json.load(open(os.environ["FIKRA_TASK"]));open(os.path.join(os.environ["RUNNER_TEMP"],"fikra","prompt.txt"),"w").write((d.get("task") or {}).get("task") or "")'
+          test -s "$RUNNER_TEMP/fikra/prompt.txt"
+          token=$(python3 -c 'import json,os;print(json.load(open(os.environ["FIKRA_TASK"])).get("git_token") or "")')
           if [ -z "$token" ]; then
             echo "::error::This account has not connected GitHub. Connect it in the Fikra dashboard."
             exit 1
@@ -79,7 +76,7 @@ jobs:
         run: |
           set -uo pipefail
           fikra exec --model "${{ steps.task.outputs.model }}" \
-            "$(cat task_prompt.txt)" 2>&1 | tee agent.log
+            "$(cat "$RUNNER_TEMP/fikra/prompt.txt")" 2>&1 | tee agent.log
           echo "AGENT_EXIT=${PIPESTATUS[0]}" >> "$GITHUB_ENV"
 
       - name: Push a branch
@@ -99,7 +96,7 @@ jobs:
           git config user.email "cloud@fikraapi.co.ke"
           git checkout -B "$branch"
           git add -A
-          git commit -m "fikra: $(head -c 60 task_prompt.txt | tr '\n' ' ')"
+          git commit -m "fikra: $(head -c 60 "$RUNNER_TEMP/fikra/prompt.txt" | tr '\n' ' ')"
           git push "https://x-access-token:$TOKEN@github.com/${{ steps.task.outputs.repo }}.git" "$branch"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -113,7 +110,8 @@ jobs:
           set -uo pipefail
           body=$(python3 - <<'PY'
           import json
-          prompt = open("task_prompt.txt").read().strip()
+          import os
+          prompt = open(os.path.join(os.environ["RUNNER_TEMP"], "fikra", "prompt.txt")).read().strip()
           print(json.dumps({
             "title": "fikra: " + prompt[:60],
             "head": "${{ steps.push.outputs.branch }}",
