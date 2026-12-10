@@ -1,0 +1,152 @@
+# Fikra Cloud runner.
+#
+# Triggered by the Fikra API (repository_dispatch-style workflow_dispatch with a
+# task_id). It clones the customer's repository with their own token, runs the
+# agent, pushes a branch, opens a pull request, and reports back to the API.
+#
+# Setup, once per repository:
+#   FIKRA_API_KEY        API key that pays for the agent's model calls
+#   CLOUD_RUNNER_SECRET  shared secret; must equal the API's CLOUD_RUNNER_SECRET
+name: cloud-runner
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: Fikra Cloud task id
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: cloud-${{ inputs.task_id }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Fetch the task
+        id: task
+        env:
+          SECRET: ${{ secrets.CLOUD_RUNNER_SECRET }}
+          API: ${{ vars.FIKRA_API_BASE || 'https://fikraapi.co.ke' }}
+        run: |
+          set -euo pipefail
+          resp=$(curl -fsS -H "x-cloud-runner-secret: $SECRET" \
+            "$API/v1/cloud/runner/task/${{ inputs.task_id }}")
+          echo "$resp" > task.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          d = json.load(open("task.json"))
+          t = d.get("task") or {}
+          print("cancelled=" + ("true" if d.get("cancelled") else "false"))
+          print("repo=" + (t.get("repo") or ""))
+          print("branch=" + (t.get("branch") or "main"))
+          print("model=" + (t.get("model") or ""))
+          PY
+          python3 -c "import json;open('task_prompt.txt','w').write((json.load(open('task.json')).get('task') or {}).get('task') or '')"
+          test -s task_prompt.txt
+
+      - name: Check out the customer's repository
+        if: steps.task.outputs.cancelled != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ steps.task.outputs.repo }}
+          ref: ${{ steps.task.outputs.branch }}
+          token: ${{ secrets.CLOUD_GIT_TOKEN }}
+          fetch-depth: 50
+
+      - name: Install Fikra Code
+        if: steps.task.outputs.cancelled != 'true'
+        run: |
+          set -euo pipefail
+          curl -fsSL https://fikraapi.co.ke/code/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run the agent
+        if: steps.task.outputs.cancelled != 'true'
+        env:
+          FIKRA_API_KEY: ${{ secrets.FIKRA_API_KEY }}
+          FIKRA_NONINTERACTIVE: "1"
+          NO_COLOR: "1"
+          CI: "1"
+        run: |
+          set -uo pipefail
+          fikra exec --model "${{ steps.task.outputs.model }}" \
+            "$(cat task_prompt.txt)" 2>&1 | tee agent.log
+          echo "AGENT_EXIT=${PIPESTATUS[0]}" >> "$GITHUB_ENV"
+
+      - name: Push a branch
+        id: push
+        if: steps.task.outputs.cancelled != 'true'
+        env:
+          TOKEN: ${{ secrets.CLOUD_GIT_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          branch="fikra/$(date -u +%Y%m%d-%H%M%S)-${{ inputs.task_id }}"
+          branch="${branch:0:90}"
+          git config user.name "fikra-cloud"
+          git config user.email "cloud@fikraapi.co.ke"
+          git checkout -B "$branch"
+          git add -A
+          git commit -m "fikra: $(head -c 60 task_prompt.txt | tr '\n' ' ')"
+          git push "https://x-access-token:$TOKEN@github.com/${{ steps.task.outputs.repo }}.git" "$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open a pull request
+        id: pr
+        if: steps.push.outputs.changed == 'true'
+        env:
+          TOKEN: ${{ secrets.CLOUD_GIT_TOKEN }}
+        run: |
+          set -uo pipefail
+          body=$(python3 - <<'PY'
+          import json
+          prompt = open("task_prompt.txt").read().strip()
+          print(json.dumps({
+            "title": "fikra: " + prompt[:60],
+            "head": "${{ steps.push.outputs.branch }}",
+            "base": "${{ steps.task.outputs.branch }}",
+            "body": "Opened by Fikra Cloud.\n\n> " + prompt +
+                    "\n\nThe task and its transcript are in your dashboard.",
+          }))
+          PY
+          )
+          url=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ steps.task.outputs.repo }}/pulls" \
+            -d "$body" | python3 -c "import json,sys;print(json.load(sys.stdin).get('html_url',''))")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Report back
+        if: always() && steps.task.outputs.cancelled != 'true'
+        env:
+          SECRET: ${{ secrets.CLOUD_RUNNER_SECRET }}
+          API: ${{ vars.FIKRA_API_BASE || 'https://fikraapi.co.ke' }}
+          GITHUB_INPUT_TASK_ID: ${{ inputs.task_id }}
+          BRANCH: ${{ steps.push.outputs.branch }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+        run: |
+          set -uo pipefail
+          status="succeeded"
+          if [ "${AGENT_EXIT:-1}" != "0" ]; then status="failed"; fi
+          tail=$(tail -c 6000 agent.log 2>/dev/null | python3 -c "import sys,json;print(json.dumps(sys.stdin.read()))")
+          python3 - "$status" "$tail" <<'PY' > report.json
+          import json, os, sys
+          status, tail = sys.argv[1], json.loads(sys.argv[2])
+          print(json.dumps({
+            "task_id": os.environ["GITHUB_INPUT_TASK_ID"],
+            "status": status,
+            "exit_code": int(os.environ.get("AGENT_EXIT") or 0),
+            "result_branch": os.environ.get("BRANCH") or None,
+            "result_url": os.environ.get("PR_URL") or None,
+            "events": [{"type": "output", "text": tail[-6000:]}],
+          }))
+          PY
+          curl -fsS -X POST -H "content-type: application/json" \
+            -H "x-cloud-runner-secret: $SECRET" \
+            --data @report.json "$API/v1/cloud/runner/report" || true
