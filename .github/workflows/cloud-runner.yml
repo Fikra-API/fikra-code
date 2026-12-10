@@ -143,15 +143,25 @@ jobs:
           status="succeeded"
           if [ "${AGENT_EXIT:-1}" != "0" ]; then status="failed"; fi
           tail=$(tail -c 6000 agent.log 2>/dev/null | python3 -c "import sys,json;print(json.dumps(sys.stdin.read()))")
-          python3 - "$status" "$tail" <<'PY' > report.json
+          # The diff is what a reviewer actually reads, so capture it capped. A
+          # task can touch thousands of lines; 40k characters is enough to show
+          # the shape of the change without bloating the task row.
+          git --no-pager diff --stat "HEAD~1" "HEAD" > diff_stat.txt 2>/dev/null || true
+          git --no-pager diff "HEAD~1" "HEAD" 2>/dev/null | head -c 40000 > diff.txt || true
+          diff_json=$(python3 -c "import json;print(json.dumps(open('diff.txt').read() if __import__('os').path.exists('diff.txt') else ''))")
+          stat_json=$(python3 -c "import json;print(json.dumps(open('diff_stat.txt').read() if __import__('os').path.exists('diff_stat.txt') else ''))")
+          python3 - "$status" "$tail" "$diff_json" "$stat_json" <<'PY' > report.json
           import json, os, sys
           status, tail = sys.argv[1], json.loads(sys.argv[2])
+          diff, diff_stat = json.loads(sys.argv[3]), json.loads(sys.argv[4])
           print(json.dumps({
             "task_id": os.environ["GITHUB_INPUT_TASK_ID"],
             "status": status,
             "exit_code": int(os.environ.get("AGENT_EXIT") or 0),
             "result_branch": os.environ.get("BRANCH") or None,
             "result_url": os.environ.get("PR_URL") or None,
+            "diff": diff or None,
+            "diff_stat": diff_stat or None,
             "events": [{"type": "output", "text": tail[-6000:]}],
           }))
           PY
