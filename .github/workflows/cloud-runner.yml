@@ -75,7 +75,10 @@ jobs:
           CI: "1"
         run: |
           set -uo pipefail
-          fikra exec --model "${{ steps.task.outputs.model }}" \
+          # workspace-write is the point: a cloud task exists to change files.
+          # The default sandbox is read-only, which made every task a no-op.
+          fikra exec --sandbox workspace-write \
+            --model "${{ steps.task.outputs.model }}" \
             "$(cat "$RUNNER_TEMP/fikra/prompt.txt")" 2>&1 | tee agent.log
           echo "AGENT_EXIT=${PIPESTATUS[0]}" >> "$GITHUB_ENV"
 
