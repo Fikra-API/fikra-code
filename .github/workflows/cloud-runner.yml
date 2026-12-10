@@ -45,6 +45,13 @@ jobs:
           PY
           python3 -c "import json;open('task_prompt.txt','w').write((json.load(open('task.json')).get('task') or {}).get('task') or '')"
           test -s task_prompt.txt
+          token=$(python3 -c "import json;print(json.load(open('task.json')).get('git_token') or '')")
+          if [ -z "$token" ]; then
+            echo "::error::This account has not connected GitHub. Connect it in the Fikra dashboard."
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "GIT_TOKEN=$token" >> "$GITHUB_ENV"
 
       - name: Check out the customer's repository
         if: steps.task.outputs.cancelled != 'true'
@@ -52,7 +59,7 @@ jobs:
         with:
           repository: ${{ steps.task.outputs.repo }}
           ref: ${{ steps.task.outputs.branch }}
-          token: ${{ secrets.CLOUD_GIT_TOKEN }}
+          token: ${{ env.GIT_TOKEN }}
           fetch-depth: 50
 
       - name: Install Fikra Code
@@ -79,7 +86,7 @@ jobs:
         id: push
         if: steps.task.outputs.cancelled != 'true'
         env:
-          TOKEN: ${{ secrets.CLOUD_GIT_TOKEN }}
+          TOKEN: ${{ env.GIT_TOKEN }}
         run: |
           set -uo pipefail
           if [ -z "$(git status --porcelain)" ]; then
@@ -101,7 +108,7 @@ jobs:
         id: pr
         if: steps.push.outputs.changed == 'true'
         env:
-          TOKEN: ${{ secrets.CLOUD_GIT_TOKEN }}
+          TOKEN: ${{ env.GIT_TOKEN }}
         run: |
           set -uo pipefail
           body=$(python3 - <<'PY'
