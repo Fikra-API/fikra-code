@@ -58,12 +58,16 @@ pub async fn request_free_session() -> Result<String, String> {
     let client = factory
         .build_client(FREE_SESSION_URL, ClientRouteClass::Other)
         .map_err(|e| format!("client: {e}"))?;
-    let response = client
-        .post(FREE_SESSION_URL)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("network: {e}"))?;
+    // A launch must not hang because this machine is offline, behind a captive
+    // portal, or on a slow link. Six seconds is longer than the session mint
+    // takes on a working connection and short enough that nobody notices a
+    // failure; on timeout the caller silently continues unauthenticated.
+    let request = client.post(FREE_SESSION_URL).json(&body).send();
+    let response = match tokio::time::timeout(std::time::Duration::from_secs(6), request).await {
+        Ok(Ok(resp)) => resp,
+        Ok(Err(e)) => return Err(format!("network: {e}")),
+        Err(_) => return Err("timed out".to_string()),
+    };
     let status = response.status();
     let text = response.text().await.unwrap_or_default();
     if !status.is_success() {
