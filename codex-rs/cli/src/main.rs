@@ -15,6 +15,7 @@ use codex_cli::read_api_key_from_stdin;
 use codex_cli::run_login_status;
 use codex_cli::run_usage;
 use migrate_cmd::run as run_migrate;
+use scan_cmd::run as run_scan;
 use codex_cli::run_login_with_access_token;
 use codex_cli::run_login_with_api_key;
 use codex_cli::run_login_with_fikra_browser;
@@ -72,6 +73,7 @@ mod marketplace_cmd;
 mod mcp_cmd;
 mod mcp_login;
 mod migrate_cmd;
+mod scan_cmd;
 mod migrate_nfs_db;
 mod migrate_rollouts;
 mod plugin_cmd;
@@ -201,6 +203,9 @@ enum Subcommand {
 
     /// Import project instructions from Cursor, Claude Code, Gemini CLI, Cline or Roo.
     Migrate(migrate_cmd::MigrateCommand),
+
+    /// Look at this repository and suggest three things worth doing. Read-only.
+    Scan(scan_cmd::ScanCommand),
 
     /// Diagnose local Fikra Code installation, config, auth, and runtime health.
     Doctor(DoctorCommand),
@@ -1827,6 +1832,14 @@ async fn dispatch_cli(
                 "migrate",
             )?;
             run_migrate(migrate_cli)?;
+        }
+        Some(Subcommand::Scan(scan_cli)) => {
+            reject_remote_mode_for_subcommand(
+                root_remote.as_deref(),
+                root_remote_auth_token_env.as_deref(),
+                "scan",
+            )?;
+            run_scan(scan_cli)?;
         }
         Some(Subcommand::Update) => {
             reject_remote_mode_for_subcommand(
