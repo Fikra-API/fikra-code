@@ -21,6 +21,12 @@ New
   anything that could hold a secret are dropped, because the output is written
   into a repository.
 
+Changed
+- **The free model is `deepseek-v4.1-flash-free`.** The Qwen 3.8 27B route is
+  being retired, so the free tier now runs on DeepSeek V4.1 Flash. Same daily
+  cap: 200 requests and 2M tokens. `qwen3.8-27b-free` stays accepted, so an
+  older client or a saved profile keeps its allowance instead of getting a 402.
+
 Fixed
 - **macOS builds exist again.** The previous release had both Darwin jobs
   cancelled, so macOS users were told to install a tarball that was never
