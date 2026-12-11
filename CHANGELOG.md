@@ -2,7 +2,7 @@
 
 Downloads and checksums: https://github.com/Fikra-API/fikra-code/releases
 
-## 0.4.4
+## 0.4.7
 
 New
 - **A first run needs no account.** With no saved key, `fikra` asks the API for
