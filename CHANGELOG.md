@@ -2,6 +2,31 @@
 
 Downloads and checksums: https://github.com/Fikra-API/fikra-code/releases
 
+## 0.4.4
+
+New
+- **A first run needs no account.** With no saved key, `fikra` asks the API for
+  an anonymous session, gets a 24-hour key bound to this machine, and is working
+  on the free model immediately: no email, no card, no sign-in form. When the
+  200-request or 2M-token daily cap is reached it prints one line: continue free
+  tomorrow at 00:00 UTC, or sign in to keep going.
+- **`fikra scan` never leaves you at an empty prompt.** It reads the current
+  directory (names only), and proposes three concrete tasks with the reason each
+  one was chosen: missing tests first, then a README, then agent instructions,
+  then an unpinned lockfile, then a genuine exploration task as the floor. It is
+  read-only and local: no network, no writes. `--json` for scripts.
+- **`fikra migrate` reads `~/.codex/config.toml`.** Fikra Code is a Codex CLI
+  fork, so a Codex user's model, reasoning effort, approval policy and sandbox
+  mode carry over instead of being reset. Only those keys are copied; paths and
+  anything that could hold a secret are dropped, because the output is written
+  into a repository.
+
+Fixed
+- **macOS builds exist again.** The previous release had both Darwin jobs
+  cancelled, so macOS users were told to install a tarball that was never
+  published. Both targets now ship with checksums and sigstore signatures, and
+  the Homebrew formula verifies the checksum instead of using `:no_check`.
+
 ## 0.4.0
 
 - **`/balance` and `fikra usage` show your plan.** A plan buys an allowance, not
