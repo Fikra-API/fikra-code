@@ -61,7 +61,7 @@ mod tests {
                 free: false,
             },
             FallbackCandidate {
-                slug: "qwen3.8-27b-free".into(),
+                slug: "deepseek-v4.1-flash-free".into(),
                 free: true,
             },
         ]
@@ -72,7 +72,7 @@ mod tests {
         let list = candidates();
         let picked = fallback_for_error(&rate_limited(), "qwen3.8-max", &list)
             .expect("a fallback");
-        assert_eq!(picked.slug, "qwen3.8-27b-free");
+        assert_eq!(picked.slug, "deepseek-v4.1-flash-free");
     }
 
     #[test]

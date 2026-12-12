@@ -1113,10 +1113,15 @@ async fn dispatch_cli(
         .unwrap_or_else(|error| error.exit());
     ensure_fikra_default_config();
     // A brand new install gets a working session before anything else happens,
-    // so the first prompt is never a sign-in form. Interactive only, and only
-    // when no credential exists yet; every failure is silent and leaves the
-    // agent exactly as it was before this flow existed.
-    if subcommand.is_none() {
+    // so the first call is never a sign-in wall. This covers the interactive TUI
+    // and `fikra exec`, because both are a first run. Only when no credential
+    // exists yet, and every failure is silent, leaving the agent exactly as it
+    // was before this flow existed.
+    let is_first_run_candidate = matches!(
+        subcommand,
+        None | Some(Subcommand::Exec(_)) | Some(Subcommand::Scan(_))
+    );
+    if is_first_run_candidate {
         let codex_home = codex_core::config::find_codex_home()
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|_| std::path::PathBuf::from(".fikra"));
@@ -1125,7 +1130,9 @@ async fn dispatch_cli(
                 let prefix: String = key.chars().take(12).collect();
                 if first_run::save_anonymous_key(&codex_home, &key).is_ok() {
                     first_run::announce(&prefix);
-                    first_run::announce_suggestions();
+                    if subcommand.is_none() {
+                        first_run::announce_suggestions();
+                    }
                 }
             }
         }
