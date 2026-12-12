@@ -14,8 +14,9 @@ inputs:
     required: false
     default: 'deepseek-v4.1-flash-free'
   api-key:
-    description: 'Fikra API key. Use a repository secret.'
-    required: true
+    description: 'Optional Fikra API key. Leave empty to use the free route: the action mints an anonymous free session, the same way the CLI first run does.'
+    required: false
+    default: ''
   github-token:
     description: 'Token used to comment on the issue/PR. Defaults to the workflow token.'
     required: false
@@ -47,6 +48,27 @@ runs:
       run: |
         set -euo pipefail
         prompt="${FIKRA_PROMPT:-Run the task described in the triggering event.}"
+
+        # No key: use the free route. The free model is a Fikra Code route and
+        # is refused on the API, so mint an anonymous free session for this
+        # machine exactly as the CLI first run does. The session is bound to a
+        # fingerprint and rate-limited server-side (owner, 2026-12-12).
+        if [ -z "${FIKRA_API_KEY:-}" ]; then
+          _fp="$(printf 'gha:%s:%s' "${REPO:-}" "${FIKRA_ISSUE_NUMBER:-${GITHUB_RUN_ID:-0}}" \
+            | sha256sum | cut -c1-40)"
+          _body="$(printf '{"fingerprint":"%s","platform":"github-actions","arch":"%s"}' \
+            "$_fp" "$(uname -m)")"
+          _resp="$(curl -fsS --retry 3 --retry-delay 2 --connect-timeout 20 \
+            -X POST https://fikraapi.co.ke/code/free/session \
+            -H 'Content-Type: application/json' -d "$_body" 2>/dev/null || true)"
+          FIKRA_API_KEY="$(printf '%s' "$_resp" | sed -n 's/.*"key":[[:space:]]*"\([^"]*\)".*/\1/p')"
+          if [ -z "$FIKRA_API_KEY" ]; then
+            echo "free session unavailable; set the api-key input to run on a paid key" >&2
+            exit 1
+          fi
+          echo "using a free session"
+        fi
+        export FIKRA_API_KEY
         # Run non-interactively; capture the transcript so a short summary can
         # be posted back to the issue or PR.
         out="$(mktemp)"

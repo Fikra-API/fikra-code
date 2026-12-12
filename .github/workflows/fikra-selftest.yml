@@ -29,7 +29,6 @@ jobs:
       - name: Run the action the same way a comment would
         uses: Fikra-API/fikra-code/action@main
         with:
-          api-key: ${{ secrets.FIKRA_API_KEY }}
           issue-number: ${{ steps.issue.outputs.number }}
           prompt: "@fikra reply with the single word: alive"
       - name: Check a reply landed
