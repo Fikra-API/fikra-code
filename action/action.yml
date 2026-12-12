@@ -42,6 +42,10 @@ runs:
         FIKRA_MODEL: ${{ inputs.model }}
         FIKRA_PROMPT: ${{ inputs.prompt }}
         GH_TOKEN: ${{ inputs.github-token || github.token }}
+        # Identify as the agent on the wire. The free session is refused for
+        # clients that name themselves as something else, and a runner can send
+        # a stock user-agent, so set the override the CLI reads.
+        CODEX_INTERNAL_ORIGINATOR_OVERRIDE: fikra_code
         FIKRA_ISSUE_NUMBER: ${{ inputs.issue-number }}
         REPO: ${{ github.repository }}
         EVENT_PATH: ${{ github.event_path }}
