@@ -8,9 +8,9 @@ name: Fikra Code CI
 on:
   push:
     branches: [main]
-    paths: ['codex-rs/**', 'scripts/fikra/**', '.github/workflows/fikra-ci.yml']
+    paths: ['codex-rs/**', 'scripts/fikra/**', '.github/workflows/fikra-ci.yml', '.github/workflows/fikra-release.yml', '.github/workflows/npm-publish.yml']
   pull_request:
-    paths: ['codex-rs/**', 'scripts/fikra/**', '.github/workflows/fikra-ci.yml']
+    paths: ['codex-rs/**', 'scripts/fikra/**', '.github/workflows/fikra-ci.yml', '.github/workflows/fikra-release.yml', '.github/workflows/npm-publish.yml']
   workflow_dispatch:
 
 concurrency:
