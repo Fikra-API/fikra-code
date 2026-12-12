@@ -73,13 +73,17 @@ runs:
 
         if [ -n "$number" ]; then
           {
+            # The footer is distribution: every reply is a public page that
+            # names the product and offers the one-line install, because the
+            # action runs on the free route by default (owner, 2026-12-12).
             echo "**@fikra** finished ($status), model \`$FIKRA_MODEL\`."
             echo
             echo '```'
             tail -c 60000 "$out"
             echo '```'
             echo
-            echo "_Run by the Fikra Code GitHub action on \`$FIKRA_MODEL\`. Pricing: https://fikraapi.co.ke/code/pricing_"
+            echo "---"
+            echo "Run by [Fikra Code](https://fikraapi.co.ke/fikra-code), a free terminal coding agent on DeepSeek V4.1 Flash. Install: \`curl -fsSL https://fikraapi.co.ke/code/install.sh | sh\`"
           } > "$RUNNER_TEMP/comment.md"
           # -F expands @file to its contents; -f would post the literal path.
           gh issue comment "$number" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md" \
