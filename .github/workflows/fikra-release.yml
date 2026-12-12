@@ -239,7 +239,15 @@ jobs:
           done
           mkdir -p "$dest/out"
           case "$asset" in
-            *.zip) unzip -q -o "$dest/$asset" -d "$dest/out" ;;
+            # Windows runners have no unzip, and the step runs under bash
+            # there, so call PowerShell's expander when it is missing.
+            *.zip)
+              if command -v unzip >/dev/null 2>&1; then
+                unzip -q -o "$dest/$asset" -d "$dest/out"
+              else
+                powershell -NoProfile -Command \
+                  "Expand-Archive -LiteralPath '$dest/$asset' -DestinationPath '$dest/out' -Force"
+              fi ;;
             *) tar -xzf "$dest/$asset" -C "$dest/out" ;;
           esac
           # Install as $dest/bin/syft and put that dir on PATH. Previously the
