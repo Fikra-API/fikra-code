@@ -502,7 +502,11 @@ impl HistoryCell for SessionHeaderHistoryCell {
             title.push(" ".repeat(inner - left_w - display_width(right)).into());
             title.push(right.dim());
         }
-        let free = self.model == "qwen3.8-27b-free";
+        // Any "-free" id is the free tier. Hardcoding one slug meant the
+        // session panel labelled the new free model "paid", which reads as a
+        // billing warning on a plan the user is not paying for.
+        let free = self.model.ends_with("-free")
+            || matches!(self.model.as_str(), "qwen3.8-27b-free" | "deepseek-v4.1-flash-free");
         let mut model_line: Vec<Span<'static>> = vec!["model    ".dim(), self.model.clone().bold()];
         if let Some(effort) = self.reasoning_label() {
             model_line.push(format!(" {effort}").dim());

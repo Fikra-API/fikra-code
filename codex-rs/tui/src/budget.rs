@@ -28,7 +28,7 @@ impl Default for Budget {
         Self {
             session_usd: None,
             daily_usd: None,
-            fallback_model: Some("qwen3.8-27b-free".to_string()),
+            fallback_model: Some("deepseek-v4.1-flash-free".to_string()),
         }
     }
 }
@@ -210,7 +210,7 @@ mod tests {
         let budget = Budget {
             session_usd: Some(0.25),
             daily_usd: Some(3.0),
-            fallback_model: Some("qwen3.8-27b-free".to_string()),
+            fallback_model: Some("deepseek-v4.1-flash-free".to_string()),
         };
         save(dir.path(), &budget).expect("save");
         assert_eq!(load(dir.path()), budget);
@@ -220,6 +220,6 @@ mod tests {
     fn status_line_reports_fallback_when_exceeded() {
         let budget = capped(0.01);
         let line = budget.status_line(0.02);
-        assert!(line.contains("switching to qwen3.8-27b-free"), "{line}");
+        assert!(line.contains("switching to deepseek-v4.1-flash-free"), "{line}");
     }
 }
