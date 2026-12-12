@@ -23,7 +23,8 @@ jobs:
         with:
           api-key: ${{ secrets.FIKRA_API_KEY }}
           prompt: ${{ github.event.comment.body }}
-          # model: qwen3.8-27b        # default; qwen3.8-27b-free for the capped free tier
+          # model: deepseek-v4.1-flash-free   # default, free
+          # model: deepseek-v4.1-flash        # paid, for harder fix tasks
 ```
 
 Add `FIKRA_API_KEY` as a repository secret. The free tier needs no card; paid
@@ -31,7 +32,7 @@ models draw from a plan or wallet. Pricing: https://fikraapi.co.ke/code/pricing
 
 ## Cost
 
-The default model is `qwen3.8-27b` (paid, draws from your plan or wallet) because
-write and fix tasks need network access and a stronger model. Set
-`model: qwen3.8-27b-free` for the capped free tier (3 days from first use,
-200 requests and 2M tokens a day).
+The default model is `deepseek-v4.1-flash-free`, the free route (200 requests and
+2M tokens a day per machine, no card). It is the cheapest way to try `@fikra` on
+a public repo. For harder write-and-fix tasks set `model: deepseek-v4.1-flash`,
+which bills per token from your plan or wallet.

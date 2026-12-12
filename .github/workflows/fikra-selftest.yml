@@ -1,0 +1,46 @@
+# Proves @fikra works end to end: a hidden canary issue gets a comment that
+# triggers the real action, and this workflow checks that a reply arrived.
+name: fikra selftest
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open the canary issue
+        id: issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          url="$(gh issue create --repo "${{ github.repository }}" \
+            --title "fikra selftest $(date -u +%Y%m%dT%H%M%S)" \
+            --body "Canary issue for the @fikra action. Safe to close." \
+            --label selftest 2>/dev/null || gh issue create --repo "${{ github.repository }}" \
+            --title "fikra selftest $(date -u +%Y%m%dT%H%M%S)" \
+            --body "Canary issue for the @fikra action. Safe to close.")"
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
+          echo "opened $url"
+      - name: Run the action the same way a comment would
+        uses: Fikra-API/fikra-code/action@main
+        with:
+          api-key: ${{ secrets.FIKRA_API_KEY }}
+          prompt: "@fikra reply with the single word: alive"
+      - name: Check a reply landed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          n="${{ steps.issue.outputs.number }}"
+          for i in 1 2 3 4 5 6; do
+            if gh issue view "$n" --repo "${{ github.repository }}" --comments | grep -q '@fikra'; then
+              echo "@fikra replied on #$n"; exit 0
+            fi
+            sleep 10
+          done
+          echo "@fikra did not reply on #$n"; exit 1

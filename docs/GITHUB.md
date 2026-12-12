@@ -46,7 +46,7 @@ The text after `@fikra` is the prompt. Good ones are specific and verifiable:
 
 ## Cost and privacy
 
-The default model is `qwen3.8-27b` (paid, from your plan or wallet) because write and fix tasks need network access and a stronger model. Set `model: qwen3.8-27b-free` to use the capped free tier instead (3 days from first use, 200 requests and 2M tokens a day, and prompts on the free model are not used for training). Pricing is at <https://fikraapi.co.ke/code/pricing>.
+The default model is `deepseek-v4.1-flash-free`, the free route: 200 requests and 2M tokens a day per machine, no card, and free-tier prompts are not used for training. For harder write-and-fix tasks set `model: deepseek-v4.1-flash`, billed per token from your plan or wallet. Pricing is at <https://fikraapi.co.ke/code/pricing>.
 
 ## Use it on your own repos
 

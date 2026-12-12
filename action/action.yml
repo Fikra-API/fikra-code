@@ -10,9 +10,9 @@ inputs:
     required: false
     default: ''
   model:
-    description: 'Model id. Defaults to qwen3.8-27b (paid). Use qwen3.8-27b-free for the capped free tier.'
+    description: 'Model id. Defaults to the free DeepSeek route. Set a paid id (e.g. deepseek-v4.1-flash) for harder write-and-fix tasks.'
     required: false
-    default: 'qwen3.8-27b'
+    default: 'deepseek-v4.1-flash-free'
   api-key:
     description: 'Fikra API key. Use a repository secret.'
     required: true
