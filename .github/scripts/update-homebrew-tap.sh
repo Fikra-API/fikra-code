@@ -51,7 +51,9 @@ src = re.sub(r'sha256 (?:"[^"]*"|:no_check)',
 open(path, "w").write(src)
 PY
 
-if grep -q ':no_check' "$formula"; then
+# Only real gaps fail: a comment mentioning :no_check is fine, a sha256 field
+# that still says :no_check is not.
+if grep -qE '^\s*sha256 :no_check' "$formula"; then
   echo "formula still has an unverified download" >&2
   exit 1
 fi
