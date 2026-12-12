@@ -47,10 +47,32 @@ case "$os" in
   *) die "unsupported OS: $os (Fikra Code installs on Linux, macOS, and Windows)" ;;
 esac
 
+# Pin explicitly with FIKRA_VERSION when the GitHub API is rate-limited.
+# CI runners and office networks share IPs, so the unauthenticated API answers
+# 403 there; a pinned version skips the lookup entirely. GITHUB_TOKEN is used
+# when present, which raises the rate limit.
 if [ "$VERSION" = "latest" ]; then
-  VERSION="$(fetch_text "https://api.github.com/repos/$REPO/releases/latest" \
-    | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)"
-  [ -n "$VERSION" ] || die "could not find the latest release of $REPO"
+  gh_headers=""
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    gh_headers="-H \"Authorization: Bearer $GITHUB_TOKEN\""
+  elif [ -n "${FIKRA_GITHUB_TOKEN:-}" ]; then
+    gh_headers="-H \"Authorization: Bearer $FIKRA_GITHUB_TOKEN\""
+  fi
+  if command -v curl >/dev/null 2>&1; then
+    _latest_json="$(eval curl -fsSL --retry 2 --connect-timeout 20 $gh_headers \
+      "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null || true)"
+  else
+    _latest_json="$(fetch_text "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null || true)"
+  fi
+  VERSION="$(printf '%s' "$_latest_json" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)"
+  if [ -z "$VERSION" ]; then
+    # The API failed. Follow the releases/latest redirect instead: it needs no
+    # API call and no authentication.
+    _final="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+      "https://github.com/$REPO/releases/latest" 2>/dev/null || true)"
+    VERSION="$(printf '%s' "$_final" | sed -n 's#.*/tag/\([^/]*\)$#\1#p')"
+  fi
+  [ -n "$VERSION" ] || die "could not find the latest release of $REPO; set FIKRA_VERSION=vX.Y.Z to pin one"
 fi
 
 asset="fikra-package-${target}.tar.gz"
