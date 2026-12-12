@@ -2,6 +2,25 @@
 
 Downloads and checksums: https://github.com/Fikra-API/fikra-code/releases
 
+## 0.4.8
+
+Fixed
+- **`@fikra` in an issue or PR now runs.** The action minted a free session and
+  then had it refused, because the runner identified itself as a non-agent HTTP
+  client. It sends `originator: fikra_code`, the same header a released CLI
+  sends, so the mention replies on the free model with no key configured.
+- **A mention replies with a link, not a log dump.** The comment carries a short
+  summary and a `/r/<id>` link; the full transcript, model and token count stay
+  behind that page instead of filling the thread.
+- **The smoke check stopped asserting an old free model.** A green build was
+  reported as a failure because the check still looked for the retired free
+  model. It reads `FIKRA_FREE_MODEL`, defaulting to the current free id.
+
+Changed
+- **`fikra scan` and `fikra migrate` are on the first-run page.** The CLI
+  onboarding page names both, and the npm one-liner, instead of only the install
+  line.
+
 ## 0.4.7
 
 New
