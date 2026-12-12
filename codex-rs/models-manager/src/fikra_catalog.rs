@@ -106,6 +106,16 @@ impl FikraCatalog {
         }
     }
 
+    /// The default model named by the cached catalog, without any network.
+    ///
+    /// Used when nothing has persisted a default yet: the first run after an
+    /// update should still follow the server, not a value compiled in at build
+    /// time. Cheap enough to call while building a config.
+    pub fn default_from_cache(codex_home: &std::path::Path) -> Option<String> {
+        let body = read_any_cache(codex_home)?;
+        FikraCatalog::from_body(&body)?.main_model
+    }
+
     /// The default model the server last asked for, if one was persisted.
     ///
     /// Only returns slugs the bundled catalog knows, so a stale record cannot
@@ -199,10 +209,18 @@ fn cache_age_secs(codex_home: &std::path::Path) -> u64 {
 
 /// Refresh the cache off the critical path so the current list is shown now and
 /// the new one is available on the next read.
+///
+/// The refreshed body also records the server's default model. Without this,
+/// the default was only written when someone ran the models command, so a
+/// normal session kept the constant compiled into the binary and could start on
+/// a model the API had already replaced.
 fn spawn_background_refresh(factory: HttpClientFactory, codex_home: std::path::PathBuf) {
     tokio::spawn(async move {
         if let Some(body) = fetch(factory).await {
             write_cache(&codex_home, &body);
+            if let Some(catalog) = FikraCatalog::from_body(&body) {
+                catalog.persist_main_model(&codex_home);
+            }
         }
     });
 }
@@ -218,7 +236,11 @@ pub async fn refresh_now(
 ) -> Option<FikraCatalog> {
     let body = fetch(factory).await.or_else(|| read_any_cache(codex_home))?;
     write_cache(codex_home, &body);
-    FikraCatalog::from_body(&body)
+    let catalog = FikraCatalog::from_body(&body);
+    if let Some(catalog) = catalog.as_ref() {
+        catalog.persist_main_model(codex_home);
+    }
+    catalog
 }
 
 /// The cached body while it is still inside the TTL.

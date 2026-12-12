@@ -2,6 +2,18 @@
 
 Downloads and checksums: https://github.com/Fikra-API/fikra-code/releases
 
+## 0.4.10
+
+Fixed
+- **The free model follows the API, not the build.** The default is read from
+  the product catalog the CLI already caches, so changing the free route on the
+  server reaches existing installs on their next run instead of waiting for a
+  new release. The compiled constant is now only the last resort, for a machine
+  that has never reached the API.
+- **The catalog records its default when it is fetched.** Previously only the
+  explicit models command persisted it, so a normal session kept starting on a
+  model the API had already replaced.
+
 ## 0.4.9
 
 Fixed

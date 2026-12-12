@@ -204,7 +204,12 @@ pub(crate) use runtime_refresh::RuntimeConfigRefresh;
 /// fetched catalog. Falls back to the shipped default when no catalog has been
 /// fetched or the recorded model is not in the catalog.
 fn fikra_default_model(codex_home: &std::path::Path) -> String {
+    // A default the server asked for wins, then the default in the cached
+    // catalog, and only then the constant compiled into this build. The middle
+    // step matters: it means a release follows the API's free model as soon as
+    // the catalog has been fetched once, instead of requiring a rebuild.
     codex_models_manager::FikraCatalog::cached_main_model(codex_home)
+        .or_else(|| codex_models_manager::FikraCatalog::default_from_cache(codex_home))
         .filter(|slug| fikra_catalog_has_model(slug))
         .unwrap_or_else(|| FIKRA_DEFAULT_MODEL.to_string())
 }
