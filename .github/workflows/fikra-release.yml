@@ -397,3 +397,11 @@ jobs:
             --draft=false \
             --notes "$(bash .github/scripts/release-notes.sh "$TAG")"
           echo "published $TAG with every platform"
+
+      # The tap follows the release, never the other way round. Runs after the
+      # publish step, so `brew install` cannot resolve to a version whose assets
+      # are still uploading.
+      - name: Point the Homebrew tap at this version
+        env:
+          GH_TOKEN: ${{ secrets.TAP_TOKEN || secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/update-homebrew-tap.sh "${{ inputs.tag || github.ref_name }}"
