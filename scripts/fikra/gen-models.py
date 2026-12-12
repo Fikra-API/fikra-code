@@ -8,12 +8,13 @@ used for unknown models (known to work against the Fikra Responses API), and
 every entry embeds the Fikra Code base instructions.
 """
 import json
+import os
 import pathlib
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2] / "codex-rs"
 MODELS_URL = "https://fikraapi.co.ke/v1/models"
-DEFAULT_MODEL = "qwen3.8-27b-free"
+DEFAULT_MODEL = os.getenv("FIKRA_FREE_MODEL", "deepseek-v4.1-flash-free")
 PAID_QWEN = "qwen3.8-27b"
 # Shown first in the picker, in this order. Everything else follows by name.
 PREFERRED = [
@@ -34,6 +35,7 @@ EXCLUDE_SUBSTRINGS = ("embedding", "tts", "stt", "seedream", "decision")
 EXCLUDE_IDS = {"fikra-qwen-27b", "fikra-7b-v1"}
 DESCRIPTIONS = {
     DEFAULT_MODEL: "Free: 200 requests and 2M tokens a day, no card needed.",
+    "qwen3.8-27b-free": "Legacy free route, still served for older clients.",
     PAID_QWEN: "Same Qwen 3.8 27B, paid per token with no daily cap.",
     "fikra-auto": "Fikra picks a fast, low-cost model for each request.",
     "fikra-auto-pro": "Fikra picks a frontier model for each request.",
