@@ -25,6 +25,14 @@ inputs:
     description: 'Issue or PR number to reply on. Only needed for non-comment events such as workflow_dispatch; comment events read it from the payload.'
     required: false
     default: ''
+  run-secret:
+    description: 'Shared secret for the Fikra run API. When set, the reply is a link to the run instead of a log dump.'
+    required: false
+    default: ''
+  api-base:
+    description: 'Fikra API base URL.'
+    required: false
+    default: 'https://fikraapi.co.ke'
 runs:
   using: 'composite'
   steps:
@@ -47,11 +55,62 @@ runs:
         # a stock user-agent, so set the override the CLI reads.
         CODEX_INTERNAL_ORIGINATOR_OVERRIDE: fikra_code
         FIKRA_ISSUE_NUMBER: ${{ inputs.issue-number }}
+        FIKRA_RUN_SECRET: ${{ inputs.run-secret }}
+        FIKRA_API_BASE: ${{ inputs.api-base }}
         REPO: ${{ github.repository }}
         EVENT_PATH: ${{ github.event_path }}
       run: |
         set -euo pipefail
         prompt="${FIKRA_PROMPT:-Run the task described in the triggering event.}"
+        base="${FIKRA_API_BASE%/}"
+
+        # Who triggered this, read from the payload rather than assumed.
+        read -r number kind login user_id <<EOF
+        $(python3 - "$EVENT_PATH" "${FIKRA_ISSUE_NUMBER:-}" <<'PY'
+        import json, sys
+        try:
+            data = json.load(open(sys.argv[1]))
+        except Exception:
+            data = {}
+        issue = data.get("issue") or {}
+        pr = data.get("pull_request") or {}
+        n = issue.get("number") or pr.get("number") or sys.argv[2] or ""
+        kind = "pull_request" if pr else "issue"
+        sender = data.get("sender") or {}
+        print(n, kind, sender.get("login") or "", sender.get("id") or "")
+        PY
+        )
+        EOF
+
+        # Register the run first, so a crash still leaves a link to look at and
+        # the comment can point somewhere useful instead of pasting 60k chars.
+        public_id=""
+        reply=""
+        if [ -n "${FIKRA_RUN_SECRET:-}" ] && [ -n "$number" ]; then
+          payload=$(python3 - "$REPO" "$number" "$kind" "$prompt" "$FIKRA_MODEL" "$login" "$user_id" <<'PY'
+        import json, os, sys
+        repo, number, kind, prompt, model, login, uid = sys.argv[1:8]
+        print(json.dumps({
+          "secret": os.environ["FIKRA_RUN_SECRET"],
+          "repo": repo,
+          "issue_number": int(number) if str(number).isdigit() else None,
+          "kind": kind,
+          "prompt": prompt[:4000],
+          "model": model,
+          "github_login": login or None,
+          "github_user_id": int(uid) if str(uid).isdigit() else None,
+        }))
+        PY
+          )
+          resp=$(curl -fsS --retry 3 --retry-delay 2 -X POST -H 'content-type: application/json' \
+            --data "$payload" "$base/v1/github/run" || true)
+          public_id=$(printf '%s' "$resp" | python3 -c 'import json,sys
+        try: print(json.load(sys.stdin).get("public_id",""))
+        except Exception: print("")')
+          reply=$(printf '%s' "$resp" | python3 -c 'import json,sys
+        try: print(json.load(sys.stdin).get("reply",""))
+        except Exception: print("")')
+        fi
 
         # No key: use the free route. The free model is a Fikra Code route and
         # is refused on the API, so mint an anonymous free session for this
@@ -82,22 +141,21 @@ runs:
           status="failed"
         fi
 
-        number="${FIKRA_ISSUE_NUMBER:-$(python3 - "$EVENT_PATH" <<'PY'
-        import json, os, sys
-        path = sys.argv[1]
-        try:
-            data = json.load(open(path))
-        except Exception:
-            data = {}
-        issue = data.get("issue") or {}
-        pr = data.get("pull_request") or {}
-        n = (issue.get("number") or pr.get("number") or
-             (data.get("inputs") or {}).get("number"))
-        print(n or "")
-        PY
-        )}"
+        if [ -n "${FIKRA_RUN_SECRET:-}" ] && [ -n "$public_id" ]; then
+          summary=$(tail -c 60000 "$out" | python3 -c 'import json,sys;print(json.dumps(sys.stdin.read()))')
+          code=0; [ "$status" = "done" ] || code=1
+          curl -fsS --retry 3 --retry-delay 2 -X POST -H 'content-type: application/json' \
+            --data "{\"secret\":\"$FIKRA_RUN_SECRET\",\"public_id\":\"$public_id\",\"status\":\"$status\",\"exit_code\":$code,\"summary\":$summary}" \
+            "$base/v1/github/run/finish" >/dev/null || true
+        fi
 
-        if [ -n "$number" ]; then
+        if [ -n "$number" ] && [ -n "$reply" ]; then
+          # The link is the point: it shows the run and offers the one GitHub
+          # sign-in that sets rules for this repository.
+          printf '%s\n' "$reply" > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$number" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md" \
+            || gh api "repos/$REPO/issues/$number/comments" -F body=@"$RUNNER_TEMP/comment.md" --jq .html_url
+        elif [ -n "$number" ]; then
           {
             # The footer is distribution: every reply is a public page that
             # names the product and offers the one-line install, because the
