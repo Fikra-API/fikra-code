@@ -2,6 +2,25 @@
 
 Downloads and checksums: https://github.com/Fikra-API/fikra-code/releases
 
+## 0.4.9
+
+Fixed
+- **Windows builds ship again.** The SBOM step unpacked syft with `unzip`, which
+  Windows runners do not have, so the Windows job died before uploading. It now
+  falls back to PowerShell's `Expand-Archive`, and syft is installed where PATH
+  actually looks. Windows had no release since 0.4.3.
+- **A release cannot go live half-built.** Releases are created as drafts and
+  published only after every platform uploads its archive, checksum and
+  signature. 0.4.8 published before its macOS and Windows builds finished, so
+  `latest` pointed at a tag with nothing to download.
+- **npm no longer publishes itself on a tag.** It is a manual step after the
+  release has every platform, so an npm version cannot point at a release with
+  nothing to download.
+
+Changed
+- **Release pages carry the notes.** Each page gets its changelog section, the
+  install command, and the current free model, instead of the tag name alone.
+
 ## 0.4.8
 
 Fixed

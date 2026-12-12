@@ -37,11 +37,18 @@ jobs:
         run: |
           set -euo pipefail
           tag="${{ inputs.tag || github.ref_name }}"
-          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+          # Always a draft. A tag must never be downloadable until every
+          # platform has uploaded, otherwise `latest` resolves to a release
+          # with no assets and installs fail (v0.4.8, 2026-12-12). The publish
+          # job flips this to public only after all assets and signatures exist.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=true
+          else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
               --title "Fikra Code $tag" \
               --notes "Fikra Code $tag" \
-              --draft=false
+              --draft=true
+          fi
 
   prepare:
     runs-on: ubuntu-latest
@@ -330,3 +337,63 @@ jobs:
             exit 1
           fi
           echo "verified $checked signed archives"
+
+  publish:
+    # The only step that makes a release downloadable. Everything above can
+    # fail and the tag stays a private draft, so no partial release is ever the
+    # one an installer picks up.
+    needs: [create-release, build, verify-signatures]
+    runs-on: ubuntu-latest
+    steps:
+      # The notes come from CHANGELOG.md via this script, so the job needs the
+      # repository checked out at the tagged commit.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - name: Every platform present, then publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          TARGET: ${{ inputs.target || 'all' }}
+        run: |
+          set -euo pipefail
+          names="$(gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" \
+            --json assets --jq '.assets[].name')"
+          if [[ "$TARGET" == "all" ]]; then
+            required=(
+              x86_64-unknown-linux-musl
+              aarch64-unknown-linux-musl
+              x86_64-apple-darwin
+              aarch64-apple-darwin
+              x86_64-pc-windows-msvc
+            )
+          elif [[ "$TARGET" == "linux" ]]; then
+            required=(x86_64-unknown-linux-musl aarch64-unknown-linux-musl)
+          elif [[ "$TARGET" == "macos" ]]; then
+            required=(x86_64-apple-darwin aarch64-apple-darwin)
+          else
+            required=(x86_64-pc-windows-msvc)
+          fi
+          missing=0
+          for t in "${required[@]}"; do
+            ext=tar.gz
+            [[ "$t" == *windows* ]] && ext=zip
+            for f in "fikra-package-$t.$ext" "fikra-package-$t.$ext.sha256" "fikra-package-$t.$ext.sigstore.json"; do
+              if grep -qx "$f" <<<"$names"; then
+                echo "ok      $f"
+              else
+                echo "MISSING $f" >&2
+                missing=1
+              fi
+            done
+          done
+          if [[ "$missing" -ne 0 ]]; then
+            echo "Refusing to publish: a platform is missing. The release stays a draft." >&2
+            exit 1
+          fi
+          gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" \
+            --draft=false \
+            --notes "$(bash .github/scripts/release-notes.sh "$TAG")"
+          echo "published $TAG with every platform"

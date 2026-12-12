@@ -12,9 +12,9 @@ on:
         default: 'false'
         type: choice
         options: ['false', 'true']
-  push:
-    tags:
-      - 'v*'
+  # No tag trigger. npm publishes only when someone runs it by hand, after the
+  # GitHub release is confirmed to have every platform. Publishing npm on a tag
+  # shipped a version whose release had no macOS or Windows assets (0.4.8).
 
 permissions:
   contents: read
