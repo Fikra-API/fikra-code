@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>A lightweight coding agent that runs well on modest laptops and slow connections.</strong><br>
-  Powered by the <a href="https://fikraapi.co.ke">Fikra API</a>.
+  Free on DeepSeek V4.1 Flash, no card. Powered by the <a href="https://fikraapi.co.ke">Fikra API</a>.
 </p>
 
 <p align="center">
@@ -21,6 +21,7 @@
   <img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue" />
   <img alt="macOS, Linux, Windows" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey" />
   <img alt="Rust" src="https://img.shields.io/badge/built%20with-Rust-orange" />
+  <img alt="Free on DeepSeek" src="https://img.shields.io/badge/free-DeepSeek%20V4.1%20Flash-brightgreen" />
 </p>
 
 ---
