@@ -36,6 +36,7 @@ pub(super) fn rate_limit_snapshot(
         spend_control_reached,
         plan_type: None,
         rate_limit_reached_type,
+        billing_source: None,
     }
 }
 
