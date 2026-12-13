@@ -833,7 +833,6 @@ impl Client {
         credits: Option<crate::types::CreditStatusDetails>,
         spend_control: Option<codex_backend_openapi_models::models::SpendControlStatusDetails>,
         plan_type: Option<AccountPlanType>,
-        billing_source: None,
         rate_limit_reached_type: Option<RateLimitReachedType>,
     ) -> RateLimitSnapshot {
         let (primary, secondary) = match rate_limit {

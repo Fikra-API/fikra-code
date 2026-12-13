@@ -779,8 +779,10 @@ pub struct RateLimitSnapshot {
     /// Backend-reported spend-control state. `None` is unavailable, not a sparse-update recovery.
     pub spend_control_reached: Option<bool>,
     pub plan_type: Option<PlanType>,
-    billing_source: None,
     pub rate_limit_reached_type: Option<RateLimitReachedType>,
+    /// Fikra: which source paid for the request, from the API header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billing_source: Option<String>,
 }
 
 impl From<CoreRateLimitSnapshot> for RateLimitSnapshot {
@@ -793,6 +795,7 @@ impl From<CoreRateLimitSnapshot> for RateLimitSnapshot {
             secondary: value.secondary.map(RateLimitWindow::from),
             credits: value.credits.map(CreditsSnapshot::from),
             individual_limit: value.individual_limit.map(SpendControlLimitSnapshot::from),
+            billing_source: value.billing_source,
             spend_control_reached: value.spend_control_reached,
             plan_type: value.plan_type,
             rate_limit_reached_type: value
