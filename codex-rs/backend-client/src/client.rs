@@ -834,7 +834,6 @@ impl Client {
         spend_control: Option<codex_backend_openapi_models::models::SpendControlStatusDetails>,
         plan_type: Option<AccountPlanType>,
         rate_limit_reached_type: Option<RateLimitReachedType>,
-        billing_source: None,
     ) -> RateLimitSnapshot {
         let (primary, secondary) = match rate_limit {
             Some(details) => (
@@ -858,7 +857,6 @@ impl Client {
             spend_control_reached,
             plan_type,
             rate_limit_reached_type,
-            billing_source: None,
             billing_source: None,
         }
     }
