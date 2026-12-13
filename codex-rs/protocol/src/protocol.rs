@@ -2717,6 +2717,10 @@ pub struct RateLimitSnapshot {
     pub spend_control_reached: Option<bool>,
     pub plan_type: Option<crate::account::PlanType>,
     pub rate_limit_reached_type: Option<RateLimitReachedType>,
+    /// Fikra: which source paid for this request (`plan`, `overflow`, `prepaid`,
+    /// `kenya_weekly`), from `x-fikra-billing-source`. Absent on other providers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billing_source: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema, TS)]

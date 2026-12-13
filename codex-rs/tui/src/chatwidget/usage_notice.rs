@@ -28,6 +28,14 @@ pub(super) struct UsageNoticeState {
 }
 
 impl UsageNoticeState {
+    /// The wallet snapshot the API last sent, if any.
+    ///
+    /// Fikra-specific: a plan spills into this balance once its 5-hour window is
+    /// spent, so the status line shows it instead of a second, hidden bill.
+    pub(super) fn credits_snapshot(&self) -> Option<&CreditsSnapshot> {
+        self.credits.as_ref()
+    }
+
     fn line(
         &self,
         width: u16,

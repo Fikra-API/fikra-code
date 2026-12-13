@@ -48,6 +48,8 @@ pub(crate) enum StatusSurfacePreviewItem {
     Profile,
     Provider,
     TaskProgress,
+    WalletBalance,
+    BillingSource,
 }
 
 impl StatusSurfacePreviewItem {
@@ -88,6 +90,8 @@ impl StatusSurfacePreviewItem {
             StatusSurfacePreviewItem::Profile => "profile: <name>",
             StatusSurfacePreviewItem::Provider => "provider: <id>",
             StatusSurfacePreviewItem::TaskProgress => "Tasks 0/0",
+            StatusSurfacePreviewItem::WalletBalance => "wallet $8.40",
+            StatusSurfacePreviewItem::BillingSource => "billed: plan",
         }
     }
 
@@ -128,6 +132,8 @@ impl StatusSurfacePreviewItem {
             Self::Profile,
             Self::Provider,
             Self::TaskProgress,
+            Self::WalletBalance,
+            Self::BillingSource,
         ]
         .into_iter()
     }

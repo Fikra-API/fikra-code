@@ -259,6 +259,16 @@ impl ChatWidget {
     pub(crate) fn on_rate_limit_snapshot(&mut self, snapshot: Option<RateLimitSnapshot>) {
         if let Some(snapshot) = &snapshot {
             self.observe_quota_plan(snapshot);
+            // Fikra sends which source paid for this request. Keep it so the
+            // status line can say "billed: wallet" the moment a plan window is
+            // spent, instead of the hand-off happening silently.
+            if let Some(source) = snapshot.billing_source.clone() {
+                let changed = self.billing_source.as_deref() != Some(source.as_str());
+                self.billing_source = Some(source);
+                if changed {
+                    self.refresh_status_surfaces();
+                }
+            }
         }
         self.on_rate_limit_snapshot_from(snapshot, RateLimitSnapshotSource::AccountUsage);
     }

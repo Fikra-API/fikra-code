@@ -805,6 +805,27 @@ impl ChatWidget {
                 let label = limit_label_for_window(window.window_minutes, is_secondary);
                 self.status_line_limit_display(Some(window), &label)
             }
+            StatusLineItem::WalletBalance => {
+                // Fikra: the prepaid wallet a plan spills into when its 5-hour
+                // window is spent. Sourced from x-codex-credits-balance, which
+                // the API sends with every completion.
+                self.usage_notice_state
+                    .credits_snapshot()
+                    .and_then(|credits| credits.balance.as_deref())
+                    .map(|balance| format!("wallet ${balance}"))
+            }
+            StatusLineItem::BillingSource => {
+                // Which source paid for the last request, from
+                // x-fikra-billing-source. "overflow" means the plan window was
+                // spent and the wallet carried it; silence would make an
+                // intentional hand-off look like an unexplained switch.
+                self.billing_source.as_deref().map(|source| match source {
+                    "overflow" => "billed: wallet".to_string(),
+                    "plan" => "billed: plan".to_string(),
+                    "kenya_weekly" => "billed: weekly".to_string(),
+                    other => format!("billed: {other}"),
+                })
+            }
             StatusLineItem::CodexVersion => Some(CODEX_CLI_VERSION.to_string()),
             StatusLineItem::ContextWindowSize => self
                 .status_line_context_window_size()

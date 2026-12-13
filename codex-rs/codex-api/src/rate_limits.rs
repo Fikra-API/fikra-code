@@ -98,6 +98,10 @@ pub fn parse_rate_limit_for_limit(
         spend_control_reached: None,
         plan_type: None,
         rate_limit_reached_type: None,
+        billing_source: parse_header_str(headers, "x-fikra-billing-source")
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(std::string::ToString::to_string),
     })
 }
 
@@ -165,6 +169,7 @@ pub fn parse_rate_limit_event(payload: &str) -> Option<RateLimitSnapshot> {
         spend_control_reached: None,
         plan_type: event.plan_type,
         rate_limit_reached_type: None,
+        billing_source: None,
     })
 }
 

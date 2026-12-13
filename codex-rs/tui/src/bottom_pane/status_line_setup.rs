@@ -166,6 +166,19 @@ pub(crate) enum StatusLineItem {
     /// Model provider ID for the active thread.
     #[strum(to_string = "provider", serialize = "model-provider")]
     Provider,
+
+    /// Which source paid for the last request: plan, wallet, weekly.
+    #[strum(to_string = "billing-source", serialize = "billing")]
+    BillingSource,
+
+    /// Prepaid wallet balance the plan spills over into.
+    ///
+    /// Fikra-specific: a plan covers the 5-hour window, and when it is spent the
+    /// next request is paid from this balance at the same rates. Showing the
+    /// number puts the safety net in front of the user before the window runs
+    /// out, instead of as a surprise charge after it.
+    #[strum(to_string = "wallet", serialize = "payg")]
+    WalletBalance,
 }
 
 impl serde::Serialize for StatusLineItem {
@@ -276,6 +289,8 @@ impl StatusLineItem {
             StatusLineItem::ThreadTitle => StatusSurfacePreviewItem::ThreadTitle,
             StatusLineItem::WorkspaceHeadline => StatusSurfacePreviewItem::WorkspaceHeadline,
             StatusLineItem::TaskProgress => StatusSurfacePreviewItem::TaskProgress,
+            StatusLineItem::WalletBalance => StatusSurfacePreviewItem::WalletBalance,
+            StatusLineItem::BillingSource => StatusSurfacePreviewItem::BillingSource,
         }
     }
 }

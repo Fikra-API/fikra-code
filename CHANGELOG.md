@@ -2,6 +2,23 @@
 
 Downloads and checksums: https://github.com/Fikra-API/fikra-code/releases
 
+## 0.4.11
+
+New
+- **The footer shows where the money is going.** Two status-line items, on by
+  default: `billing-source` prints `billed: plan` or `billed: wallet`, and
+  `wallet` prints the prepaid balance the plan spills into. `f2` shows the
+  meter; the same numbers are what the API uses to decide the next request.
+- **`spillover` and `payg` are aliases** for those items in
+  `status_line_items`.
+
+Fixed
+- **The 5-hour and weekly meter was always blank.** The TUI reads it from
+  `x-codex-*` response headers and the API sent none. The API now sends
+  `x-codex-primary-*`, `x-codex-secondary-primary-*` and `x-codex-credits-*`,
+  and `x-fikra-billing-source` names the payer for each request, so a
+  plan-to-wallet hand-off is stated instead of silent.
+
 ## 0.4.10
 
 Fixed

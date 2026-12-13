@@ -483,12 +483,16 @@ const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
 // Fikra: model, usage left, branch, PR and context (Copilot-style footer).
 // Usage sits second on purpose: nobody should have to run /usage to know how
 // much of their allowance is left or when it resets.
-const DEFAULT_STATUS_LINE_ITEMS: [&str; 6] = [
+const DEFAULT_STATUS_LINE_ITEMS: [&str; 7] = [
     "model-with-reasoning",
     "five-hour-limit",
     "weekly-limit",
+    // Which source is paying, and what the safety net holds. Both are the
+    // product promise made visible; the old default showed a ceiling with no
+    // indication of what happens when it is reached.
+    "billing-source",
+    "wallet",
     "git-branch",
-    "pull-request-number",
     "context-remaining",
 ];
 
@@ -623,6 +627,8 @@ pub(crate) struct ChatWidget {
     rate_limit_warnings: RateLimitWarningState,
     clock_format: crate::clock_format::ClockFormat,
     usage_notice_state: usage_notice::UsageNoticeState,
+    /// Which source paid for the last request (Fikra: plan, wallet, weekly).
+    billing_source: Option<String>,
     backend_banner_state: backend_banners::BackendBannerState,
     pub(crate) security_setup_request_id: uuid::Uuid,
     security_setup_presented: bool,
