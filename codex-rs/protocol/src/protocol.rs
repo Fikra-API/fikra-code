@@ -2702,7 +2702,7 @@ pub struct TokenCountEvent {
     pub rate_limits: Option<RateLimitSnapshot>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, JsonSchema, TS)]
 pub struct RateLimitSnapshot {
     pub limit_id: Option<String>,
     pub limit_name: Option<String>,
@@ -2719,6 +2719,9 @@ pub struct RateLimitSnapshot {
     pub rate_limit_reached_type: Option<RateLimitReachedType>,
     /// Fikra: which source paid for this request (`plan`, `overflow`, `prepaid`,
     /// `kenya_weekly`), from `x-fikra-billing-source`. Absent on other providers.
+    ///
+    /// `#[serde(default)]` plus `Default` on the struct means every construction
+    /// site keeps compiling without naming it; only the Fikra path sets it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing_source: Option<String>,
 }

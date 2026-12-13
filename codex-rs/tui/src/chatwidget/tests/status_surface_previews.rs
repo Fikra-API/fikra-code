@@ -111,6 +111,7 @@ pub(super) fn cache_rate_limit_snapshot(chat: &mut ChatWidget) {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 }
@@ -410,6 +411,7 @@ async fn status_surface_preview_omits_unavailable_rate_limit_items() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 

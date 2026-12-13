@@ -15,6 +15,7 @@ fn snapshot(
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }
 }

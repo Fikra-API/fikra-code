@@ -141,6 +141,7 @@ fn rate_limit_snapshot() -> RateLimitSnapshot {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }
 }
@@ -162,6 +163,7 @@ fn usage_limit_reached_error_formats_plus_plan() {
         resets_at: None,
         rate_limits: Some(Box::new(rate_limit_snapshot())),
         promo_message: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     assert_eq!(
@@ -519,6 +521,7 @@ fn usage_limit_reached_error_hides_upsell_for_non_codex_limit_name() {
             promo_message: Some(
                 "Visit https://chatgpt.com/settings/usage to purchase more credits".to_string(),
             ),
+            billing_source: None,
             rate_limit_reached_type: None,
         };
         let expected = format!(
@@ -540,6 +543,7 @@ fn usage_limit_reached_includes_minutes_when_available() {
             resets_at: Some(resets_at),
             rate_limits: Some(Box::new(rate_limit_snapshot())),
             promo_message: None,
+            billing_source: None,
             rate_limit_reached_type: None,
         };
         let expected = format!("You’ve hit your usage limit. Try again at {expected_time}.");

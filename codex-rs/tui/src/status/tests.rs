@@ -313,6 +313,7 @@ async fn status_snapshot_includes_reasoning_details() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = super::rate_limits::rate_limit_snapshot_display_for_limit(
@@ -1063,6 +1064,7 @@ async fn status_snapshot_includes_monthly_limit() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -1130,6 +1132,7 @@ async fn status_snapshot_includes_enterprise_monthly_credit_limit() {
         }),
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -1213,6 +1216,7 @@ async fn status_snapshot_uses_generic_limit_labels_for_unsupported_windows() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -1268,6 +1272,7 @@ async fn status_snapshot_shows_unlimited_credits() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -1321,6 +1326,7 @@ async fn status_snapshot_shows_positive_credits() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -1383,6 +1389,7 @@ async fn status_snapshot_shows_available_credits_without_display_balance() {
             individual_limit: None,
             spend_control_reached: None,
             plan_type: None,
+            billing_source: None,
             rate_limit_reached_type: None,
         };
         let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -1435,6 +1442,7 @@ async fn status_snapshot_respects_unlimited_without_has_credits_flag() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -1602,6 +1610,7 @@ async fn status_snapshot_wraps_in_narrow_terminal() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -1855,6 +1864,7 @@ async fn status_snapshot_shows_refreshing_limits_notice() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -2021,6 +2031,7 @@ async fn status_snapshot_includes_credits_and_limits() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -2079,6 +2090,7 @@ async fn status_snapshot_shows_unavailable_limits_message() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let captured_at = chrono::Local
@@ -2140,6 +2152,7 @@ async fn status_snapshot_treats_refreshing_empty_limits_as_unavailable() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let captured_at = chrono::Local
@@ -2215,6 +2228,7 @@ async fn status_snapshot_shows_stale_limits_message() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);
@@ -2290,6 +2304,7 @@ async fn status_snapshot_cached_limits_hide_credits_without_flag() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     let rate_display = rate_limit_snapshot_display(&snapshot, captured_at);

@@ -779,6 +779,7 @@ pub struct RateLimitSnapshot {
     /// Backend-reported spend-control state. `None` is unavailable, not a sparse-update recovery.
     pub spend_control_reached: Option<bool>,
     pub plan_type: Option<PlanType>,
+    billing_source: None,
     pub rate_limit_reached_type: Option<RateLimitReachedType>,
 }
 

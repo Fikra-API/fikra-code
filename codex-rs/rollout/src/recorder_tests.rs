@@ -1183,6 +1183,7 @@ async fn resumed_paginated_rollout_continues_after_decimal_token_count() -> std:
                     individual_limit: None,
                     spend_control_reached: None,
                     plan_type: None,
+                    billing_source: None,
                     rate_limit_reached_type: None,
                     normal_model_slug: None,
                 }),

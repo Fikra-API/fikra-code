@@ -2034,6 +2034,7 @@ async fn paginated_projection_accepts_float_rate_limits_and_later_final_answers(
                 individual_limit: None,
                 spend_control_reached: None,
                 plan_type: None,
+                billing_source: None,
                 rate_limit_reached_type: None,
             }),
         }))

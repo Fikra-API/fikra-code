@@ -996,6 +996,7 @@ async fn status_line_uses_secondary_fallback_for_unsupported_window() {
         individual_limit: None,
         plan_type: None,
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 
@@ -1027,6 +1028,7 @@ async fn status_line_legacy_limit_items_prefer_matching_windows() {
         individual_limit: None,
         plan_type: None,
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 
@@ -1062,6 +1064,7 @@ async fn status_line_shows_secondary_non_weekly_when_primary_is_weekly() {
         individual_limit: None,
         plan_type: None,
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 
@@ -1093,6 +1096,7 @@ async fn status_line_five_hour_item_omits_weekly_only_limit() {
         individual_limit: None,
         plan_type: None,
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 
@@ -1124,6 +1128,7 @@ async fn status_line_single_monthly_primary_omits_weekly_limit_item() {
         individual_limit: None,
         plan_type: None,
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 
@@ -1155,6 +1160,7 @@ async fn status_line_secondary_only_non_weekly_limit_omits_primary_limit_item() 
         individual_limit: None,
         plan_type: None,
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 
@@ -1190,6 +1196,7 @@ async fn rate_limit_snapshot_keeps_prior_credits_when_missing_from_headers() {
         individual_limit: None,
         plan_type: None,
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
     let initial_balance = chat
@@ -1213,6 +1220,7 @@ async fn rate_limit_snapshot_keeps_prior_credits_when_missing_from_headers() {
         individual_limit: None,
         plan_type: None,
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     });
 
@@ -1289,6 +1297,7 @@ async fn rate_limit_snapshot_updates_and_retains_plan_type() {
         individual_limit: None,
         plan_type: Some(PlanType::Plus),
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
     assert_eq!(chat.plan_type, Some(PlanType::Plus));
@@ -1311,6 +1320,7 @@ async fn rate_limit_snapshot_updates_and_retains_plan_type() {
         individual_limit: None,
         plan_type: Some(PlanType::Pro),
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
     assert_eq!(chat.plan_type, Some(PlanType::Pro));
@@ -1333,6 +1343,7 @@ async fn rate_limit_snapshot_updates_and_retains_plan_type() {
         individual_limit: None,
         plan_type: None,
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
     assert_eq!(chat.plan_type, Some(PlanType::Pro));
@@ -1370,6 +1381,7 @@ async fn rate_limit_snapshots_keep_separate_entries_per_limit_id() {
         individual_limit: None,
         plan_type: Some(PlanType::Pro),
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 
@@ -1387,6 +1399,7 @@ async fn rate_limit_snapshots_keep_separate_entries_per_limit_id() {
         individual_limit: None,
         plan_type: Some(PlanType::Pro),
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 
@@ -1452,6 +1465,7 @@ async fn rate_limit_switch_prompt_skips_non_codex_limit() {
         individual_limit: None,
         plan_type: None,
         spend_control_reached: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     }));
 

@@ -4468,6 +4468,7 @@ async fn set_rate_limits_retains_previous_credits() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: Some(codex_protocol::account::PlanType::Plus),
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     state.set_rate_limits(initial.clone());
@@ -4490,6 +4491,7 @@ async fn set_rate_limits_retains_previous_credits() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: None,
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     state.set_rate_limits(update.clone());
@@ -4506,6 +4508,7 @@ async fn set_rate_limits_retains_previous_credits() {
             individual_limit: initial.individual_limit,
             spend_control_reached: initial.spend_control_reached,
             plan_type: initial.plan_type,
+            billing_source: None,
             rate_limit_reached_type: None,
         })
     );
@@ -4597,6 +4600,7 @@ async fn set_rate_limits_updates_plan_type_when_present() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: Some(codex_protocol::account::PlanType::Plus),
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     state.set_rate_limits(initial.clone());
@@ -4615,6 +4619,7 @@ async fn set_rate_limits_updates_plan_type_when_present() {
         individual_limit: None,
         spend_control_reached: None,
         plan_type: Some(codex_protocol::account::PlanType::Pro),
+        billing_source: None,
         rate_limit_reached_type: None,
     };
     state.set_rate_limits(update.clone());
@@ -4631,6 +4636,7 @@ async fn set_rate_limits_updates_plan_type_when_present() {
             individual_limit: initial.individual_limit,
             spend_control_reached: initial.spend_control_reached,
             plan_type: update.plan_type,
+            billing_source: None,
             rate_limit_reached_type: None,
         })
     );

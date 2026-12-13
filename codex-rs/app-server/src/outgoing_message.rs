@@ -1215,6 +1215,7 @@ mod tests {
                     individual_limit: None,
                     spend_control_reached: None,
                     plan_type: Some(PlanType::SelfServeBusinessProLite),
+                    billing_source: None,
                     rate_limit_reached_type: None,
                 },
             });

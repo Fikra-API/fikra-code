@@ -290,6 +290,7 @@ async fn get_account_rate_limits_returns_snapshot(
             }),
             spend_control_reached: Some(false),
             plan_type: Some(expected_plan),
+            billing_source: None,
             rate_limit_reached_type: Some(RateLimitReachedType::WorkspaceMemberUsageLimitReached),
         },
         rate_limits_by_limit_id: Some(
@@ -340,6 +341,7 @@ async fn get_account_rate_limits_returns_snapshot(
                         individual_limit: None,
                         spend_control_reached: None,
                         plan_type: Some(expected_plan),
+                        billing_source: None,
                         rate_limit_reached_type: None,
                     },
                 ),
