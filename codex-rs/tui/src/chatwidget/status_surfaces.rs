@@ -920,6 +920,8 @@ impl ChatWidget {
             StatusSurfacePreviewItem::Reasoning => StatusLineItem::Reasoning,
             StatusSurfacePreviewItem::Profile => StatusLineItem::Profile,
             StatusSurfacePreviewItem::Provider => StatusLineItem::Provider,
+            StatusSurfacePreviewItem::WalletBalance => StatusLineItem::WalletBalance,
+            StatusSurfacePreviewItem::BillingSource => StatusLineItem::BillingSource,
         };
         self.status_line_value_for_item(status_line_item)
     }

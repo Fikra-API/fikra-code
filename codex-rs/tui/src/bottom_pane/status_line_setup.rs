@@ -192,6 +192,10 @@ impl StatusLineItem {
     /// User-visible description shown in the popup.
     pub(crate) fn description(self) -> &'static str {
         match self {
+            StatusLineItem::WalletBalance => {
+                "Prepaid balance the plan spills into (fikra)"
+            }
+            StatusLineItem::BillingSource => "Which source paid for the last request (fikra)",
             StatusLineItem::ModelName => "Current model name",
             StatusLineItem::ModelWithReasoning => "Current model name with reasoning level",
             StatusLineItem::Reasoning => "Current reasoning level",
