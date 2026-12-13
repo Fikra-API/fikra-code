@@ -35,7 +35,14 @@ for h in "$mac_arm" "$mac_intel" "$linux_arm" "$linux_intel"; do
   [[ ${#h} -eq 64 ]] || { echo "bad checksum: $h" >&2; exit 1; }
 done
 
-git clone --quiet --depth 1 "https://github.com/$tap.git" "$workdir/tap"
+# Authenticate the clone and the push with the job token. Without it the
+# clone works (public repo) but the push fails with "could not read Username",
+# which is what happened on v0.4.11.
+_clone_url="https://github.com/$tap.git"
+if [[ -n "${GH_TOKEN:-}" ]]; then
+  _clone_url="https://x-access-token:${GH_TOKEN}@github.com/$tap.git"
+fi
+git clone --quiet --depth 1 "$_clone_url" "$workdir/tap"
 formula="$workdir/tap/fikra.rb"
 [[ -f "$formula" ]] || { echo "tap has no fikra.rb" >&2; exit 1; }
 
@@ -73,5 +80,5 @@ if git diff --cached --quiet; then
 fi
 git -c user.name="Fikra Release" -c user.email="james@fikraapi.co.ke" \
   commit -q -m "fikra $version"
-git push --quiet origin HEAD
+git push --quiet "$_clone_url" HEAD:main
 echo "tap updated: fikra $version"
