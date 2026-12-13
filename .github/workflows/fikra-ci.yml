@@ -8,9 +8,15 @@ name: Fikra Code CI
 on:
   push:
     branches: [main]
-    paths: ['codex-rs/**', 'scripts/fikra/**', '.github/workflows/fikra-ci.yml', '.github/workflows/fikra-release.yml', '.github/workflows/npm-publish.yml']
+    # Everything that can change what a release produces or how it is gated.
+    # `.github/scripts` was missing, so a fix to the release tooling shipped
+    # without being linted or built (2026-12-13).
+    paths: ['codex-rs/**', 'scripts/fikra/**', '.github/workflows/**', '.github/scripts/**', 'npm/**', 'action/**', 'homebrew/**']
   pull_request:
-    paths: ['codex-rs/**', 'scripts/fikra/**', '.github/workflows/fikra-ci.yml', '.github/workflows/fikra-release.yml', '.github/workflows/npm-publish.yml']
+    # Everything that can change what a release produces or how it is gated.
+    # `.github/scripts` was missing, so a fix to the release tooling shipped
+    # without being linted or built (2026-12-13).
+    paths: ['codex-rs/**', 'scripts/fikra/**', '.github/workflows/**', '.github/scripts/**', 'npm/**', 'action/**', 'homebrew/**']
   workflow_dispatch:
 
 concurrency:

@@ -404,4 +404,8 @@ jobs:
       - name: Point the Homebrew tap at this version
         env:
           GH_TOKEN: ${{ secrets.TAP_TOKEN || secrets.GITHUB_TOKEN }}
+        # The release itself is already published at this point. A tap that
+        # cannot be reached must be visible in the log without turning a good
+        # release red, so the step reports and continues.
+        continue-on-error: true
         run: bash .github/scripts/update-homebrew-tap.sh "${{ inputs.tag || github.ref_name }}"
